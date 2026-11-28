@@ -35,13 +35,13 @@ ARG TOFU_VERSION=1.13.10
 # *http.Client". Every terragrunt command dies before reaching tofu, so any
 # consumer behind a TLS-inspecting proxy cannot run at all.
 # renovate: datasource=github-releases depName=gruntwork-io/terragrunt
-ARG TERRAGRUNT_VERSION=1.2.2
+ARG TERRAGRUNT_VERSION=1.2.3
 
 # renovate: datasource=github-releases depName=hashicorp/packer
 ARG PACKER_VERSION=1.16.3
 
 # renovate: datasource=github-releases depName=kubernetes/kubernetes
-ARG KUBECTL_VERSION=1.37.2
+ARG KUBECTL_VERSION=1.37.3
 
 # renovate: datasource=github-releases depName=helm/helm
 ARG HELM_VERSION=4.3.2
@@ -116,7 +116,7 @@ ARG ANSIBLE_LINT_VERSION=26.11.1
 
 # botocore is not pinned: boto3 constrains it to a matching release.
 # renovate: datasource=pypi depName=boto3
-ARG BOTO3_VERSION=1.44.12
+ARG BOTO3_VERSION=1.44.13
 
 # renovate: datasource=galaxy-collection depName=amazon.aws
 ARG AMAZON_AWS_VERSION=11.5.1
