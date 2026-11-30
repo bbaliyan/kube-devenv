@@ -5,6 +5,7 @@ This product bundles third-party tools. Each retains its own license:
 - OpenTofu           Mozilla Public License 2.0
 - Terragrunt         MIT
 - kubectl            Apache-2.0
+- kubectl-ate        Apache-2.0
 - Helm               Apache-2.0
 - AWS CLI v2         Apache-2.0
 - SOPS               Mozilla Public License 2.0

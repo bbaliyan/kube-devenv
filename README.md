@@ -117,6 +117,7 @@ wrapper around a plain CLI command. In a pipeline, call `kube-tf` directly. See
 | `tofu` | OpenTofu — IaC provisioning |
 | `terragrunt` | Terragrunt — DRY wrapper + state management |
 | `kubectl` | Kubernetes CLI (minor tracks `k8s_version` in kube-compute) |
+| `kubectl ate` | Agent Substrate CLI, at the release that the clusters run (see [kubectl ate](#kubectl-ate)) |
 | `helm` | Helm package manager |
 | `aws` | AWS CLI v2 |
 | `sops` + `age` | Secret encryption (SOPS + age backend) |
@@ -132,6 +133,17 @@ wrapper around a plain CLI command. In a pipeline, call `kube-tf` directly. See
 | `ct` `helm unittest` | Helm chart lint and unit tests |
 | `pre-commit` `python3` `pyyaml` | Pre-commit framework + YAML parsing |
 | `kube-*` verb-scripts | Provider-agnostic cluster operations — see [scripts/README.md](scripts/README.md) |
+
+### kubectl ate
+
+`kubectl ate` manages the actors and workers of
+[Agent Substrate](https://github.com/agent-substrate/substrate). Its release must match
+the Agent Substrate release of the cluster.
+
+By default, it port-forwards to the API server of the cluster in your kubeconfig, and
+signs in with a Kubernetes ServiceAccount token. To pass another bearer token, use
+`--token-file`. To use the preview features that the server enables, add `--preview`.
+For all flags, run `kubectl ate --help`.
 
 ### tflint and terraform-docs
 
@@ -219,7 +231,7 @@ Every tagged release (`ghcr.io/bbaliyan/kube-devenv:vX.Y.Z`) gets:
   a while, add it to `.trivyignore` with an `exp:YYYY-MM-DD` date. `make test-commit`
   fails when an entry has no date or the date has passed.
 - **A dependency version matrix**, in two places: the tool versions Renovate pins via
-  Dockerfile `ARG`s (`tofu`, `terragrunt`, `kubectl`, `helm`, `sops`, `age`,
+  Dockerfile `ARG`s (`tofu`, `terragrunt`, `kubectl`, `kubectl-ate`, `helm`, `sops`, `age`,
   `gitleaks`, `trivy`, `tflint`, its AWS ruleset, `terraform-docs`, `yamlfmt`, `shfmt`, `fzf`, `ansible-core`,
   `ansible-lint`, `boto3`, and the `amazon.aws`, `ansible.windows` and `ansible.posix`
   collections) are baked in as OCI labels (`io.kube-devenv.version.*`) — read them offline with

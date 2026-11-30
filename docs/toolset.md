@@ -17,6 +17,7 @@ To add a tool, show one real use first. To remove one, check every repo that use
 | Packer | kube-images `make test-commit` (`packer fmt`, `packer init`, `packer validate`) | Keep | Bakes the machine images. |
 | clusterctl | Nothing | Remove | No repo calls it any more. kube-images no longer renders Cluster API manifests at bake time. |
 | kubectl | kube-platform, kube-ci-workload, opnsense-observability-check (cluster jobs); `kube-kubeconfig`, `kube-secrets` | Keep | Core tool. |
+| `kubectl-ate` (`kubectl ate`) | People who operate Agent Substrate. The kube-agent-substrate docs use `kubectl ate` to suspend actors and update access policies | Keep | Same release as the cluster. Renovate never merges its update. |
 | Helm | kube-platform, kube-ci-workload, opnsense-observability-check; `checks/helm-kubeconform.sh` | Keep | Core tool. |
 | helm-unittest | kube-ci-workload `make` chart tests; opnsense-observability-check `make helm-unittest` | Keep | Runs the chart tests. |
 | chart-testing (`ct`) | opnsense-observability-check `make ct-lint` | Keep | One public repo calls `ct lint`. Its schema files are in `/etc/ct`. |
