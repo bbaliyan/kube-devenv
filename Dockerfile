@@ -14,6 +14,8 @@ ADD --checksum=sha256:4e0ae7354d34a58bc094b7d9eb640f759d34300cbc23ee5cdbe3f9e7e0
 FROM scratch AS kubectl-ate-arm64
 ADD --checksum=sha256:e202c6b9b655a24f4df65daf8c78695725ef32edc28854ae06bb9667943f116c --chmod=755 https://github.com/agent-substrate/substrate/releases/download/v1.0.1/kubectl-ate-linux-arm64 /kubectl-ate
 
+# A stage of this file, so there is no image tag to pin.
+# hadolint ignore=DL3006
 FROM kubectl-ate-${TARGETARCH} AS kubectl-ate
 
 FROM debian:trixie-slim
