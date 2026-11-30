@@ -24,6 +24,7 @@ echo "|---|---|"
 row "tofu" tofu version
 row "terragrunt" terragrunt --version
 row "kubectl" kubectl version --client
+row "kubectl-ate" kubectl ate --version
 row "helm" helm version
 row "aws" aws --version
 row "sops" sops --version

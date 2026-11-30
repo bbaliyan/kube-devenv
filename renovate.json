@@ -4,7 +4,33 @@
   "extends": [
     "local>bbaliyan/renovate-config"
   ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The kubectl-ate release binaries: the version in the URL and the SHA256 of the file, which Renovate updates together",
+      "managerFilePatterns": [
+        "/^Dockerfile$/"
+      ],
+      "matchStrings": [
+        "--checksum=sha256:(?<currentDigest>[a-f0-9]{64})(?: --\\S+)* https://github\\.com/agent-substrate/substrate/releases/download/(?<currentValue>v[^/]+)/"
+      ],
+      "datasourceTemplate": "github-release-attachments",
+      "depNameTemplate": "agent-substrate/substrate"
+    }
+  ],
   "packageRules": [
+    {
+      "description": "kubectl-ate must be the Agent Substrate release that the clusters run. Its update is a pull request of its own, outside the patch group, and Renovate never merges it: merge it when the clusters move to that release.",
+      "matchDepNames": [
+        "agent-substrate/substrate"
+      ],
+      "groupName": "substrate release",
+      "groupSlug": "substrate-release",
+      "automerge": false,
+      "prBodyNotes": [
+        "Merge this only when the clusters move to this Agent Substrate release, because kubectl-ate must match it."
+      ]
+    },
     {
       "description": "Skip terragrunt 1.1.4: it fails to load AWS config when a CA bundle is set (see the Dockerfile ARG). Patch updates auto-merge here, so without this the fix is reverted on the next run. Drop this rule once a release carries the fix.",
       "matchDepNames": [

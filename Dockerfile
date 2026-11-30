@@ -3,10 +3,23 @@
 # Builds for linux/amd64 and linux/arm64 via docker buildx.
 # All tool versions are managed by Renovate (inline annotations).
 
+# ── kubectl-ate release binaries ──────────────────────────────────────────────
+# One stage for each architecture. BuildKit builds only the stage of the target,
+# and fails on a checksum mismatch. The version must be the Agent Substrate release
+# that the clusters run, so Renovate never merges its update (see renovate.json).
+
+FROM scratch AS kubectl-ate-amd64
+ADD --checksum=sha256:4e0ae7354d34a58bc094b7d9eb640f759d34300cbc23ee5cdbe3f9e7e06ab35b --chmod=755 https://github.com/agent-substrate/substrate/releases/download/v1.0.1/kubectl-ate-linux-amd64 /kubectl-ate
+
+FROM scratch AS kubectl-ate-arm64
+ADD --checksum=sha256:e202c6b9b655a24f4df65daf8c78695725ef32edc28854ae06bb9667943f116c --chmod=755 https://github.com/agent-substrate/substrate/releases/download/v1.0.1/kubectl-ate-linux-arm64 /kubectl-ate
+
+FROM kubectl-ate-${TARGETARCH} AS kubectl-ate
+
 FROM debian:trixie-slim
 
 LABEL org.opencontainers.image.source="https://github.com/bbaliyan/kube-devenv"
-LABEL org.opencontainers.image.description="Operator toolchain image for the kube-compute platform (tofu, terragrunt, kubectl, helm, aws, sops, age, gh, trivy, yamlfmt, fzf, session-manager-plugin, ansible-core with ansible-lint, boto3 and the amazon.aws, ansible.windows and ansible.posix collections, make, and the commit-tier linters shellcheck, hadolint, kubeconform, yamllint, promtool, chart-testing and helm-unittest, tflint with the AWS ruleset, terraform-docs, with shared check scripts)"
+LABEL org.opencontainers.image.description="Operator toolchain image for the kube-compute platform (tofu, terragrunt, kubectl, kubectl-ate, helm, aws, sops, age, gh, trivy, yamlfmt, fzf, session-manager-plugin, ansible-core with ansible-lint, boto3 and the amazon.aws, ansible.windows and ansible.posix collections, make, and the commit-tier linters shellcheck, hadolint, kubeconform, yamllint, promtool, chart-testing and helm-unittest, tflint with the AWS ruleset, terraform-docs, with shared check scripts)"
 LABEL org.opencontainers.image.licenses="Apache-2.0"
 
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
@@ -180,6 +193,17 @@ RUN curl -fsSL "https://dl.k8s.io/release/v${KUBECTL_VERSION}/bin/linux/${TARGET
     -o /usr/local/bin/kubectl \
     && chmod +x /usr/local/bin/kubectl \
     && kubectl version --client
+
+# ── kubectl-ate ───────────────────────────────────────────────────────────────
+# The `kubectl ate` plugin of Agent Substrate. The binary comes from the stages at
+# the top of this file. The version check fails the build if this ARG and the URLs
+# name different releases.
+
+# renovate: datasource=github-releases depName=agent-substrate/substrate
+ARG KUBECTL_ATE_VERSION=v1.0.1
+
+COPY --from=kubectl-ate /kubectl-ate /usr/local/bin/kubectl-ate
+RUN kubectl ate --version | grep -F "version ${KUBECTL_ATE_VERSION} "
 
 # ── Helm ──────────────────────────────────────────────────────────────────────
 
@@ -386,6 +410,7 @@ LABEL io.kube-devenv.version.tofu="${TOFU_VERSION}" \
       io.kube-devenv.version.terragrunt="${TERRAGRUNT_VERSION}" \
       io.kube-devenv.version.packer="${PACKER_VERSION}" \
       io.kube-devenv.version.kubectl="${KUBECTL_VERSION}" \
+      io.kube-devenv.version.kubectl-ate="${KUBECTL_ATE_VERSION}" \
       io.kube-devenv.version.helm="${HELM_VERSION}" \
       io.kube-devenv.version.sops="${SOPS_VERSION}" \
       io.kube-devenv.version.age="${AGE_VERSION}" \
