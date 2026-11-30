@@ -27,6 +27,7 @@
       "groupName": "substrate release",
       "groupSlug": "substrate-release",
       "automerge": false,
+      "minimumReleaseAge": "3 days",
       "prBodyNotes": [
         "Merge this only when the clusters move to this Agent Substrate release, because kubectl-ate must match it."
       ]
