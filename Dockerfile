@@ -99,7 +99,7 @@ ARG PROMETHEUS_VERSION=3.16.0
 ARG CHART_TESTING_VERSION=3.15.0
 
 # renovate: datasource=github-releases depName=helm-unittest/helm-unittest
-ARG HELM_UNITTEST_VERSION=1.2.1
+ARG HELM_UNITTEST_VERSION=1.3.0
 
 # renovate: datasource=github-releases depName=terraform-linters/tflint
 ARG TFLINT_VERSION=0.66.0
