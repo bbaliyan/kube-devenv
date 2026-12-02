@@ -124,14 +124,14 @@ ARG YAMALE_VERSION=6.1.0
 # unblocked: the base image is debian:trixie-slim (python3 3.13), confirmed
 # against a real build (ansible-core 2.21.2 installs and runs clean).
 # renovate: datasource=pypi depName=ansible-core
-ARG ANSIBLE_CORE_VERSION=2.22.0
+ARG ANSIBLE_CORE_VERSION=2.22.1
 
 # renovate: datasource=pypi depName=ansible-lint
 ARG ANSIBLE_LINT_VERSION=26.11.1
 
 # botocore is not pinned: boto3 constrains it to a matching release.
 # renovate: datasource=pypi depName=boto3
-ARG BOTO3_VERSION=1.44.13
+ARG BOTO3_VERSION=1.44.16
 
 # renovate: datasource=galaxy-collection depName=amazon.aws
 ARG AMAZON_AWS_VERSION=11.5.1
