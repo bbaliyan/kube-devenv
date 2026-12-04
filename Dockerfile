@@ -74,7 +74,7 @@ ARG GH_VERSION=2.106.0
 ARG GITLEAKS_VERSION=8.30.1
 
 # renovate: datasource=github-releases depName=aquasecurity/trivy
-ARG TRIVY_VERSION=0.76.2
+ARG TRIVY_VERSION=0.77.0
 
 # renovate: datasource=github-releases depName=google/yamlfmt
 ARG YAMLFMT_VERSION=0.21.0
