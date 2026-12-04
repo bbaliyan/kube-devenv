@@ -65,7 +65,7 @@ ARG HELM_VERSION=4.3.2
 ARG SOPS_VERSION=3.13.3
 
 # renovate: datasource=github-releases depName=FiloSottile/age
-ARG AGE_VERSION=1.3.2
+ARG AGE_VERSION=1.4.0
 
 # renovate: datasource=github-releases depName=cli/cli
 ARG GH_VERSION=2.106.0
