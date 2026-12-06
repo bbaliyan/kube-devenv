@@ -50,7 +50,7 @@ ARG TOFU_VERSION=1.13.11
 # *http.Client". Every terragrunt command dies before reaching tofu, so any
 # consumer behind a TLS-inspecting proxy cannot run at all.
 # renovate: datasource=github-releases depName=gruntwork-io/terragrunt
-ARG TERRAGRUNT_VERSION=1.2.3
+ARG TERRAGRUNT_VERSION=1.2.4
 
 # renovate: datasource=github-releases depName=hashicorp/packer
 ARG PACKER_VERSION=1.16.3
