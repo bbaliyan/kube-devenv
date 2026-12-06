@@ -372,6 +372,10 @@ job "packer validates a template" 0 packer validate "$work/demo.pkr.hcl"
 printf 'source "null" "demo" {\n  nonsense = true\n}\nbuild {\n  sources = ["source.null.demo"]\n}\n' >"$work/bad.pkr.hcl"
 job "packer fails an invalid template" nonzero packer validate "$work/bad.pkr.hcl"
 
+# Packer runs xorriso in this form to build the disc of cd_files and cd_content.
+mkdir -p "$work/cd" && echo text >"$work/cd/ks.cfg"
+job "xorriso builds a labelled disc" 0 bash -c "xorriso -as genisoimage -rock -joliet -volid OEMDRV -output '$work/cd.iso' '$work/cd' && xorriso -indev '$work/cd.iso' -pvd_info 2>/dev/null | grep -q 'Volume Id *: OEMDRV'"
+
 # ---- tflint and terraform-docs: the module checks of kube-compute ------------------------
 
 mkdir -p "$work/tfmod"
