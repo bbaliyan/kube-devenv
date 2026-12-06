@@ -146,6 +146,8 @@ ARG ANSIBLE_POSIX_VERSION=2.2.2
 # dnsutils: provides nsupdate, which kube-compute's dns-registration module
 # shells out to via a local-exec provisioner during `tofu apply`/`destroy` —
 # without it, apply fails at that step with a plain "command not found".
+# xorriso: Packer builds the disc of cd_files and cd_content with it (for example a
+# kickstart on a disc labelled OEMDRV). Without it, such a build fails before it starts.
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
@@ -161,6 +163,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     python3-pip \
     python3-venv \
     unzip \
+    xorriso \
     && rm -rf /var/lib/apt/lists/*
 
 # pre-commit + pyyaml. Debian owns the system `packaging` and pip cannot uninstall

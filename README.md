@@ -122,7 +122,7 @@ wrapper around a plain CLI command. In a pipeline, call `kube-tf` directly. See
 | `aws` | AWS CLI v2 |
 | `sops` + `age` | Secret encryption (SOPS + age backend) |
 | `gh` | GitHub CLI |
-| `packer` `ansible-playbook` `nsupdate` | Image bake, node configuration, dynamic DNS updates |
+| `packer` `xorriso` `ansible-playbook` `nsupdate` | Image bake (xorriso builds the discs of Packer's `cd_files` and `cd_content`), node configuration, dynamic DNS updates |
 | `gitleaks` | Secret scanning (pre-commit + CI) |
 | `trivy` | IaC misconfiguration + image vulnerability scanning |
 | `yamlfmt` `shfmt` | Formatting linters |
