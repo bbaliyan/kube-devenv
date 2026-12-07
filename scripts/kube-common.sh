@@ -162,18 +162,21 @@ pick_unit() {
   fi
 
   tmp=$(mktemp -d)
+  # The files hold every output, secrets included: remove them on Ctrl-C or an error too.
+  PICK_TMP="${tmp}"
+  trap 'rm -rf "${PICK_TMP}"' EXIT
   echo "Reading the outputs of ${#units[@]} units..." >&2
   read_unit_outputs "${tmp}" "${units[@]}"
 
   for i in "${!units[@]}"; do
     label="${units[i]#"$(pwd)"/}"
     label="${label//.terragrunt-stack\//}"
-    if [[ -f "${tmp}/${i}.err" ]]; then
+    # A read can fail, or succeed and print something that is not the outputs.
+    if [[ -f "${tmp}/${i}.err" ]] || ! nodes=$(unit_nodes "$(cat "${tmp}/${i}.json")" "${kind}" 2>"${tmp}/${i}.err"); then
       unread+=("${i}")
       USABLE_UNITS+=("${units[i]}") # "all" must report it, not drop it
       continue
     fi
-    nodes=$(unit_nodes "$(cat "${tmp}/${i}.json")" "${kind}")
     [[ -n "${nodes}" ]] || continue
     USABLE_UNITS+=("${units[i]}")
     if ((by_node)); then
@@ -189,8 +192,13 @@ pick_unit() {
   done
 
   if [[ "${#unread[@]}" -gt 0 ]]; then
-    echo "Warning: could not read ${#unread[@]} of ${#units[@]} units. The first error:" >&2
+    echo "Warning: could not read ${#unread[@]} of ${#units[@]} units. The first error, from ${units[unread[0]]#"$(pwd)"/}:" >&2
     tail -n 15 "${tmp}/${unread[0]}.err" >&2
+  fi
+  # With nothing read, "lists no machines" would be a wrong answer.
+  if [[ "${#unread[@]}" -eq "${#units[@]}" ]]; then
+    echo "Error: could not read any unit. Common causes: expired provider credentials, or no init yet." >&2
+    exit 1
   fi
   if [[ "${#rows[@]}" -eq 0 ]]; then
     rm -rf "${tmp}"

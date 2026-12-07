@@ -27,6 +27,10 @@ mkdir -p "$work/bin"
 cat >"$work/bin/terragrunt" <<'STUB'
 #!/usr/bin/env bash
 echo "terragrunt $*" >>"$LOG"
+if [[ "${1:-}" == output && -f .fail ]]; then
+  echo "Error: token expired" >&2
+  exit 1
+fi
 if [[ "${1:-}" == output && "${2:-}" == -json ]]; then
   cat .outputs.json 2>/dev/null || echo '{}'
 fi
@@ -254,6 +258,19 @@ grep -q 'i-two' "$LOG" && ok "all units includes the second unit" || bad "all un
 
 run "$ws" "" "" kube-run kube-kubeconfig
 check "a folder with no cluster in it is refused, with no picker" nonzero "^Error: 'aws/env' is not a cluster" "" '^(aws|fzf)'
+
+# ---- units that cannot be read ---------------------------------------------------
+
+ws=$(new_ws unread)
+unit "$ws" live/aws/env/good "$machine"
+unit "$ws" live/aws/env/garbled 'not json'
+run "$ws" live/aws/env "" kube-shell
+check "a unit with unreadable outputs is named, and the others still work" 0 "could not read 1 of 2 units. The first error, from garbled" '^aws ssm start-session --target i-machine '
+
+: >"$ws/live/aws/env/good/.fail"
+: >"$ws/live/aws/env/garbled/.fail"
+run "$ws" live/aws/env "" kube-shell
+check "when no unit can be read it says so, not that there are no machines" nonzero "could not read any unit" "" '^(aws|fzf)'
 
 # ---- the picker offers only what the verb can act on ----------------------------
 
