@@ -68,7 +68,7 @@ ARG SOPS_VERSION=3.13.3
 ARG AGE_VERSION=1.4.0
 
 # renovate: datasource=github-releases depName=cli/cli
-ARG GH_VERSION=2.106.0
+ARG GH_VERSION=2.106.1
 
 # renovate: datasource=github-releases depName=gitleaks/gitleaks
 ARG GITLEAKS_VERSION=8.30.1
