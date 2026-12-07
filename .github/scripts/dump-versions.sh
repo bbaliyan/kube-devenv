@@ -16,7 +16,7 @@ row() {
 row_grep() {
   local tool="$1" pattern="$2"
   shift 2
-  printf '| %s | `%s` |\n' "${tool}" "$("$@" 2>&1 | grep -m1 -E "${pattern}" | tr -d '\r' | sed 's/^ *//')"
+  printf '| %s | `%s` |\n' "${tool}" "$(grep -m1 -E "${pattern}" < <("$@" 2>&1) | tr -d '\r' | sed 's/^ *//')"
 }
 
 echo "| Tool | Version |"
