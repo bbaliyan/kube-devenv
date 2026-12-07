@@ -110,7 +110,10 @@ stale_expect() {
   fi
 }
 stack_dir_exists() { [[ -f "$stale/$1/terragrunt.hcl" ]]; }
-no_probe_left() { ! compgen -G "$lab/live/aws/.kube-tf-probe.*" >/dev/null; }
+# The scratch copy is made in TMPDIR, so give the check one of its own.
+export TMPDIR="$work/tmp"
+mkdir -p "$TMPDIR"
+no_probe_left() { [[ -z "$(find "$TMPDIR" -name terragrunt.stack.hcl -print -quit)" ]]; }
 
 fresh
 top_stack a b
@@ -221,7 +224,7 @@ TMP_BAD=$(cd "$stale" && printf 'aws/stale
 RC=$?
 OUT="$TMP_BAD"
 fresh
-stale_expect "stale check: a scratch file that cannot be made stops the run before anything is copied or run" nonzero "cannot create a scratch file" "Generating|terragrunt-stack"
+stale_expect "stale check: a scratch file that cannot be made stops the run before anything is copied or run" nonzero "cannot create a scratch folder" "Generating|terragrunt-stack"
 [[ ! -e /terragrunt.stack.hcl ]] && ok "stale check: nothing is copied to the root folder" || bad "stale check: nothing is copied to the root folder"
 
 fresh
@@ -262,6 +265,35 @@ stale_expect "stale check: a stack that cannot be generated shows the real error
 stale_expect "stale check: a failed generate says what it could not do" nonzero "cannot generate the stack" ""
 no_probe_left && ok "stale check: a failed generate leaves no scratch folder" || bad "stale check: a failed generate leaves no scratch folder"
 fresh
+
+# A stack file can build unit paths from its own folder name, as a stack with path = "." and
+# values = { env = basename(get_terragrunt_dir()) } does. The scratch copy must keep that name.
+mkdir -p "$lab/stacks/named" "$lab/live/aws/23"
+printf 'unit "node" {
+  source = "${get_repo_root()}/units/demo"
+  path = "cluster-${values.env}1"
+  values = {
+    region = "test-region-1"
+  }
+}
+' >"$lab/stacks/named/terragrunt.stack.hcl"
+printf 'stack "environment" {
+  source = "${get_repo_root()}/stacks/named"
+  path = "."
+  values = {
+    env = basename(get_terragrunt_dir())
+  }
+}
+' >"$lab/live/aws/23/terragrunt.stack.hcl"
+(cd "$lab/live/aws/23" && terragrunt stack generate >/dev/null 2>&1)
+OUT="$(cd "$lab/live/aws/23" && WORKSPACE_FOLDER="$lab" PATH="$repo/scripts:$PATH" kube-tf plan 2>&1)"
+RC=$?
+stale_expect "stale check: unit paths built from the folder name are not stale" 0 "" "no longer in the stack file"
+
+# Apply over a parent of stack folders is refused: it could not name the units that would run.
+OUT="$(cd "$lab/live/aws" && printf 'aws\n' | WORKSPACE_FOLDER="$lab" PATH="$repo/scripts:$PATH" kube-tf apply 2>&1)"
+RC=$?
+stale_expect "apply over a folder that holds stack folders is refused and names them" nonzero "^  stale$" "Type '"
 
 # ---- sops and age: the round trip that Terragrunt's sops_decrypt_file relies on -----
 

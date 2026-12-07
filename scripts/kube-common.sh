@@ -142,16 +142,17 @@ pick_unit() {
 
 # for_each_unit <script> [args...] — run a verb-script in every unit below the
 # cwd with KUBE_ALL_NODES=1, which makes select_nodes take every node without a
-# prompt. A unit that fails is reported and the others still run. The exit
-# status is non-zero when any unit failed.
+# prompt and require_machines skip a unit that has none. A unit that fails is
+# reported and the others still run. The exit status is non-zero when any unit
+# failed. The script gets no stdin: ssh would otherwise read the list of units.
 for_each_unit() {
   local unit failed=()
   while IFS= read -r unit; do
     echo "== ${unit#"$(pwd)"/}"
-    (cd "${unit}" && KUBE_ALL_NODES=1 "$@") || failed+=("${unit#"$(pwd)"/}")
+    (cd "${unit}" && KUBE_ALL_NODES=1 "$@" </dev/null) || failed+=("${unit#"$(pwd)"/}")
   done < <(unit_dirs)
   if [[ "${#failed[@]}" -gt 0 ]]; then
-    echo "Failed or refused in: ${failed[*]}" >&2
+    echo "Failed in: ${failed[*]}" >&2
     return 1
   fi
 }
@@ -170,9 +171,17 @@ terragrunt_outputs() {
 }
 
 # require_machines — the unit's outputs must list machines (control-plane, worker,
-# static or extra node refs). For Start, Stop and Shell.
+# static or extra node refs). For Start, Stop and Shell. Under "all units" a unit
+# with no machines, such as a security group, is skipped and is not a failure.
 require_machines() {
-  [[ -n "$(_node_refs_from_outputs "${TF_OUTPUTS}")" ]] || refuse "lists no machines"
+  local refs
+  refs=$(_node_refs_from_outputs "${TF_OUTPUTS}") || refuse "has outputs that cannot be read"
+  [[ -n "${refs}" ]] && return 0
+  if [[ "${KUBE_ALL_NODES:-0}" == 1 ]]; then
+    echo "Skipped: it lists no machines."
+    exit 0
+  fi
+  refuse "lists no machines"
 }
 
 # require_k8s_nodes — the unit's outputs must list Kubernetes nodes, which leaves
@@ -182,9 +191,10 @@ require_k8s_nodes() {
 }
 
 # require_control_plane — the unit's outputs must name a control-plane node
-# (node_control_ref). For Kubeconfig and Secrets.
+# (node_control_ref), or be an EKS cluster, which has none. For Kubeconfig and Secrets.
 require_control_plane() {
-  echo "${TF_OUTPUTS}" | jq -e '.node_control_ref.value // empty' >/dev/null 2>&1 || refuse "is not a cluster: it has no control-plane node"
+  echo "${TF_OUTPUTS}" | jq -e '.node_control_ref.value != null or .node_provider.value == "eks"' >/dev/null 2>&1 \
+    || refuse "is not a cluster: it has no control-plane node"
 }
 
 # _node_refs_from_outputs <tf_outputs_json> [k8s] — echoes this unit's full node
@@ -430,4 +440,33 @@ else
   echo complete
 fi
 PROBE
+}
+
+# ssm_run <instance_id> <region> <parameters> — run a shell command on a node through SSM and
+# print its output. SSM runs it asynchronously, so wait for it before reading the result.
+ssm_run() {
+  local instance="$1" region="$2" parameters="$3" id
+  id=$(aws ssm send-command --instance-ids "${instance}" --region "${region}" \
+    --document-name AWS-RunShellScript --parameters "${parameters}" \
+    --query Command.CommandId --output text) || return 1
+  if ! aws ssm wait command-executed --command-id "${id}" --instance-id "${instance}" --region "${region}"; then
+    echo "Error: the command on ${instance} did not succeed:" >&2
+    aws ssm get-command-invocation --command-id "${id}" --instance-id "${instance}" --region "${region}" \
+      --query '[Status,StandardErrorContent]' --output text >&2 || true
+    return 1
+  fi
+  aws ssm get-command-invocation --command-id "${id}" --instance-id "${instance}" --region "${region}" \
+    --query StandardOutputContent --output text
+}
+
+# azure_stdout — Azure run-command on Linux wraps the output in "[stdout]" and "[stderr]"
+# sections. Print the stdout section only, or everything when there is no such marker.
+azure_stdout() {
+  awk '
+    $0 == "[stdout]" { inside = 1; found = 1; next }
+    $0 == "[stderr]" { inside = 0 }
+    inside { print; next }
+    !found { other = other $0 "\n" }
+    END { if (!found) printf "%s", other }
+  '
 }

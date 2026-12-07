@@ -105,6 +105,11 @@ if [[ ! -d "${TARGET}" ]]; then
 fi
 
 ABS="$(cd "${TARGET}" && pwd)"
+# The verbs run apply and destroy on this folder, so a typed path must not leave live/.
+if [[ -d "${SEARCH_ROOT}" && "${ABS}/" != "$(cd "${SEARCH_ROOT}" && pwd)/"* ]]; then
+  echo "Error: '${ABS}' is not under ${SEARCH_ROOT}" >&2
+  exit 1
+fi
 if [[ "$(cd "${ABS}" && target_mode)" == none ]]; then
   echo "Error: '${ABS}' has no terragrunt.hcl, no terragrunt.stack.hcl, no units below it and no .tf files" >&2
   exit 1

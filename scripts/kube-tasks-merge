@@ -50,7 +50,11 @@ fi
 
 INPUT_FILES=("${BASE_FILES[@]}")
 for f in "${CUSTOM_FILES[@]}"; do
-  [[ -f "$f" ]] && INPUT_FILES+=("$f")
+  if [[ -f "$f" ]]; then
+    INPUT_FILES+=("$f")
+  elif [[ $# -gt 0 ]]; then
+    echo "kube-tasks-merge: warning: '$f' does not exist, so its tasks are left out." >&2
+  fi
 done
 
 # Providers this repo actually has clusters for. Empty (no live/ directory, or
@@ -63,6 +67,10 @@ if [[ -d "live" ]]; then
       | jq -Rsc 'split("\n") | map(select(. != ""))'
   )
 fi
+
+# Merge into a scratch file, so a broken custom file leaves the old tasks.json as it was.
+MERGED=$(mktemp "${OUTPUT}.XXXXXX")
+trap 'rm -f "${MERGED}"' EXIT
 
 jq -s --argjson available "${AVAILABLE_PROVIDERS}" '
   .[0] as $base |
@@ -86,7 +94,9 @@ jq -s --argjson available "${AVAILABLE_PROVIDERS}" '
     inputs: ([.[].inputs // []] | add)
   }
   | if .inputs == [] then del(.inputs) else . end
-' "${INPUT_FILES[@]}" > "${OUTPUT}"
+' "${INPUT_FILES[@]}" > "${MERGED}"
+chmod 644 "${MERGED}"
+mv "${MERGED}" "${OUTPUT}"
 
 BASE_COUNT=$(jq -s '[.[].tasks] | add | length' "${BASE_FILES[@]}")
 TOTAL_COUNT=$(jq '.tasks|length' "${OUTPUT}")

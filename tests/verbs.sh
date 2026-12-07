@@ -284,6 +284,48 @@ check "an unknown set is refused" nonzero "unknown set 'bogus'"
 
 grep -q 'select-folder' "$repo/tasks/core.json" && ! grep -rq 'select-cluster\|kube-init\|kube-apply' "$repo/tasks" && ok "the task files use the new names" || bad "the task files use the new names"
 
+# ---- failures must not destroy what was there ----------------------------------
+
+ws=$(new_ws keep)
+unit "$ws" live/aws/cl "$cluster"
+mkdir -p "$ws/home/.kube" && echo "old kubeconfig" >"$ws/home/.kube/cl-test-region-1.yaml"
+HOME="$ws/home" run "$ws" live/aws/cl "" kube-kubeconfig
+check "Kubeconfig fails when the node returns none" nonzero "did not return a kubeconfig" "aws ssm wait command-executed"
+[[ "$(cat "$ws/home/.kube/cl-test-region-1.yaml")" == "old kubeconfig" ]] && ok "the old kubeconfig is kept" || bad "the old kubeconfig is kept"
+
+unit "$ws" live/aws/eks '{"node_provider":{"value":"eks"},"aws_region":{"value":"test-region-1"},"cluster_name":{"value":"managed"}}'
+mkdir -p "$ws/home/.kube" && : >"$ws/home/.kube/managed-test-region-1.yaml"
+HOME="$ws/home" run "$ws" live/aws/eks "" kube-kubeconfig
+check "Kubeconfig works on an EKS cluster, which has no control-plane node" 0 "Written to" '^aws eks update-kubeconfig --name managed '
+
+got="$(printf 'Enable succeeded:\n[stdout]\napiVersion: v1\n\n[stderr]\nnoise\n' | bash -c 'source "$1"; azure_stdout' _ "$repo/scripts/kube-common.sh")"
+[[ "$got" == "apiVersion: v1" ]] && ok "the Azure wrapper is removed" || bad "the Azure wrapper is removed"
+
+mkdir -p "$ws/.vscode" "$ws/.devcontainer"
+echo "old tasks" >"$ws/.vscode/tasks.json"
+echo "{ broken" >"$ws/.devcontainer/tasks-custom.json"
+run "$ws" "" "" kube-tasks-merge
+check "a broken custom task file fails the merge" nonzero ""
+[[ "$(cat "$ws/.vscode/tasks.json")" == "old tasks" ]] && ok "the old tasks.json is kept" || bad "the old tasks.json is kept"
+
+mkdir -p "$ws/modules/m" && : >"$ws/modules/m/main.tf"
+run "$ws" "" "" select-folder modules/m
+check "select-folder refuses a folder outside live/" nonzero "is not under"
+
+# ---- all units: no stdin for ssh, and units without machines are skipped --------
+
+ws=$(new_ws all)
+pve() { printf '{"node_provider":{"value":"proxmox"},"extra_node_refs":{"value":{"%s":{"instance_id":"%s","provider":"proxmox"}}}}' "$1" "$2"; }
+unit "$ws" live/proxmox/site/a "$(pve a 101)"
+unit "$ws" live/proxmox/site/b '{}'
+unit "$ws" live/proxmox/site/c "$(pve c 103)"
+# Like the real ssh, this one reads stdin.
+printf '#!/usr/bin/env bash\ncat >/dev/null\necho "ssh $*" >>"$LOG"\n' >"$work/bin/ssh"
+chmod +x "$work/bin/ssh"
+FZF_PICK="all" PROXMOX_VE_ENDPOINT="https://pve.test:8006" run "$ws" live/proxmox/site "" kube-stop
+check "Stop all skips a unit with no machines and succeeds" 0 "Skipped: it lists no machines" "qm shutdown 101"
+grep -q 'qm shutdown 103' "$LOG" && ok "a unit after an ssh call still runs" || bad "a unit after an ssh call still runs"
+
 # The status probe on a node image that bakes both RKE2 units. A fake systemctl
 # answers from $ACTIVE (running unit) and $UNITS (unit files that exist).
 probe_bin="$work/probe-bin"

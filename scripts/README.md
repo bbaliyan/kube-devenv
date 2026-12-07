@@ -28,12 +28,12 @@ folder and run the verb yourself.
 
 | Script | Purpose |
 |---|---|
-| `select-folder` | Pick and save the selected folder. It lists every folder under `live/` that has a unit, a stack file or a `.tf` file, and every folder that holds units. It reads files only. You can type a path. `--list` prints the choices, `--current` prints the saved folder. |
+| `select-folder` | Pick and save the selected folder. It lists every folder under `live/` that has a unit, a stack file or a `.tf` file, and every folder that holds units. It reads files only. You can type a path, which must be under `live/`. `--list` prints the choices, `--current` prints the saved folder. |
 | `kube-run` | Go to the selected folder and run a `kube-*` verb. Every VS Code task calls it. |
 | `kube-cloud-login` | Log in to the provider: `aws sso login`, `az login` or the Proxmox token refresh. The provider is the folder right below `live/` (`live/<provider>/...`), so this works before the first init. A folder outside `live/` is an error. |
-| `kube-tf` | `init`, `plan`, `apply` or `destroy` on the folder, with the tool that fits it (table above). `apply` and `destroy` print what they will touch, list the units of a folder of units with their count, and ask you to type the folder's path below `live/`. A stack file shows no count, because Terragrunt generates its units later. In a stack folder, `init`, `plan` and `apply` stop if a generated unit folder is no longer in the stack file (see "Stale stack units"). |
+| `kube-tf` | `init`, `plan`, `apply` or `destroy` on the folder, with the tool that fits it (table above). `apply` and `destroy` print what they will touch, list the units of a folder of units with their count, and ask you to type the folder's path below `live/`. A stack file shows no count, because Terragrunt generates its units later. In a stack folder, `init`, `plan` and `apply` stop if a generated unit folder is no longer in the stack file (see "Stale stack units"). `apply` and `destroy` are refused on a folder of units that holds stack folders: select one stack folder. |
 | `kube-start` | Start stopped machines. Works on any unit that lists machines. |
-| `kube-stop` | Stop machines. Stopping all nodes of an AWS cluster also scales its autoscaled groups to zero. |
+| `kube-stop` | Stop machines. Stopping all nodes of an AWS cluster also scales its autoscaled groups to zero. Start does not scale them up again: the group's schedule, its autoscaler or you must. |
 | `kube-shell` | Break-glass shell on a machine (SSM session, Azure run-command or SSH for Proxmox). |
 | `kube-status` | Report the RKE2 join status of a node: `not-started`, `in-progress`, `failed` or `complete`. It asks the node itself, so no status file is involved. |
 | `kube-tail` | Live-tail a node's bootstrap log. Apply returns before the node joins, so this is how to watch it. |
@@ -50,7 +50,7 @@ Start, Stop, Shell, Tail, Status, Kubeconfig and Secrets act on **one unit**.
 - If the folder holds several units, or is a stack file, the verb shows a picker of the unit
   paths below the folder. The picker reads files only. With one unit there is no prompt.
 - Start and Stop also offer **all**. They then act on every unit, one after the other. A unit
-  that fails or is refused is reported, and the others still run.
+  with no machines is skipped. A unit that fails is reported, and the others still run.
 - The choice is not saved. To act often on one unit, select that folder with `select-folder`.
 - A stack file has units only after Terragrunt generated them. Run `kube-tf init` first.
 
@@ -61,7 +61,7 @@ kind, it stops with one line and does nothing else:
 |---|---|---|
 | Start, Stop, Shell | list machines (`control_plane_node_refs`, `worker_node_refs`, `node_pools`, `static_nodes` or `extra_node_refs`) | `lists no machines` |
 | Tail, Status | list Kubernetes nodes (the same, without `extra_node_refs`) | `is not a cluster: it lists no Kubernetes nodes` |
-| Kubeconfig, Secrets | name a control-plane node (`node_control_ref`) | `is not a cluster: it has no control-plane node` |
+| Kubeconfig, Secrets | name a control-plane node (`node_control_ref`), or be an EKS cluster | `is not a cluster: it has no control-plane node` |
 
 A standalone machine that sits next to a cluster, in an `extra_node_refs` output
 of the form `{ "<name>" = { instance_id = "...", ip = "...", provider = "aws" } }`, is a
@@ -116,7 +116,7 @@ a unit that you removed from the file or moved. A stack run then runs that old f
 That can create a second copy of a resource next to the first.
 
 In a stack folder, `kube-tf init`, `plan` and `apply` compare first. They generate the
-stack in a scratch copy and compare its generated unit folders with the ones on disk.
+stack in a scratch copy of the repository and compare its generated unit folders with the ones on disk.
 This covers nested stacks and units made with `no_dot_terragrunt_stack`. A unit that you
 committed is not generated and is never listed. If a generated folder on disk is extra,
 the command stops with exit code 1 and lists each extra folder. It deletes nothing. A unit
@@ -155,7 +155,7 @@ names the extra folders and says it will destroy them too.
 
 Known limits:
 
-- The scratch copy is a temporary sibling folder with another name. It is removed when the
-  script ends. If a unit `path` uses the name of the stack folder, the check can list a
-  folder that is not extra.
+- The scratch copy is made in the temporary folder and removed when the script ends. It
+  keeps the folder names from the repository root down. A stack file that reaches outside
+  the repository cannot be checked.
 - Terragrunt fetches a remote source twice, once for the copy and once for the run.

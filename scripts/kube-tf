@@ -23,9 +23,9 @@
 # Stale stack units: Terragrunt regenerates the units a stack file defines, but never
 # deletes the folder of a unit that was removed from the file or moved. A stack run then
 # runs that old folder too. Before init, plan or apply in stack mode, this script
-# generates the stack once in a scratch copy and compares the unit folders. If a folder
-# on disk is extra, it stops and lists it. It never deletes. Destroy is not blocked,
-# because a destroy must reach every unit that exists on disk.
+# generates the stack once in a scratch copy of the repository and compares the unit
+# folders. If a folder on disk is extra, it stops and lists it. It never deletes. Destroy
+# is not blocked, because a destroy must reach every unit that exists on disk.
 set -euo pipefail
 source kube-common.sh
 
@@ -58,40 +58,47 @@ export ANSIBLE_CALLBACKS_ENABLED="${ANSIBLE_CALLBACKS_ENABLED:-timer,profile_tas
 unit_folders() {
   local d
   while IFS= read -r d; do
-    [[ -f "${d}/.terragrunt-stack-manifest" ]] && echo "${d#./}"
+    if [[ -f "${d}/.terragrunt-stack-manifest" ]]; then echo "${d#./}"; fi
   done < <(cd "$1" && find . \( -name .terragrunt-cache -o -name .terraform -o -name .git \) -prune \
     -o -name terragrunt.hcl -printf '%h\n') | LC_ALL=C sort
 }
 
 # stale_stack_units: print the generated unit folders that the stack file no longer
-# defines. It generates the stack in a scratch copy and compares the two. The copy is a
-# sibling folder, so relative sources in the stack file resolve the same way. It has
-# another name, so a unit path that uses the stack folder's name differs. A generate
-# error stops the script with the real error.
+# defines. It generates the stack in a scratch copy of the repository and compares the two.
+# The copy keeps every folder name from the repository root down, because a stack file can
+# build unit paths from them, such as values = { env = basename(get_terragrunt_dir()) }.
+# Every failure returns non-zero with the real error: set -e does not reach into $(...).
 stale_stack_units() {
-  local status=0
-  PROBE_LOG=$(mktemp) || { echo "Error: cannot create a scratch file." >&2; return 1; }
-  PROBE=$(mktemp -d "$(pwd)/../.kube-tf-probe.XXXXXX") || {
-    rm -f "${PROBE_LOG}"
-    echo "Error: cannot create a scratch folder next to $(pwd)." >&2
+  local root rel copy
+  root=$(git rev-parse --show-toplevel 2>/dev/null) || root=$(pwd)
+  rel=$(git rev-parse --show-prefix 2>/dev/null) || rel=""
+  PROBE=$(mktemp -d) || {
+    echo "Error: cannot create a scratch folder." >&2
     return 1
   }
-  trap 'rm -rf "${PROBE}"; rm -f "${PROBE_LOG}"' EXIT
-  find . -mindepth 1 -maxdepth 1 -not -name .terragrunt-stack -not -name .terragrunt-cache \
-    -not -name .terraform -exec cp -R {} "${PROBE}/" \;
+  trap 'rm -rf "${PROBE}"' EXIT
+  copy="${PROBE}/$(basename "${root}")"
+  mkdir "${copy}" || return 1
+  tar -C "${root}" --exclude=.git --exclude=.terragrunt-cache --exclude=.terraform \
+    --exclude=.terragrunt-stack --exclude=.cache --exclude=node_modules -cf - . |
+    tar -C "${copy}" -xf - || {
+    echo "Error: cannot copy ${root} to compare the units of the stack." >&2
+    return 1
+  }
+  git -C "${copy}" init -q || return 1
   # Drop the generated folders that the copy brought along: generate must make them again.
-  find "${PROBE}" -name .terragrunt-stack-manifest -printf '%h\0' | xargs -0 -r rm -rf
-  if (cd "${PROBE}" && terragrunt stack generate --non-interactive) >"${PROBE_LOG}" 2>&1; then
-    comm -13 <(unit_folders "${PROBE}") <(unit_folders .) || status=$?
-  else
-    cat "${PROBE_LOG}" >&2
+  find "${copy}" -name .terragrunt-stack-manifest -printf '%h\0' | xargs -0 -r rm -rf || return 1
+  if ! (cd "${copy}/${rel}" && terragrunt stack generate --non-interactive) >"${PROBE}/generate.log" 2>&1; then
+    cat "${PROBE}/generate.log" >&2
     echo "Error: cannot generate the stack to compare its units." >&2
-    status=1
+    return 1
   fi
-  return "${status}"
+  unit_folders "${copy}/${rel}" >"${PROBE}/wanted" || return 1
+  unit_folders . >"${PROBE}/on-disk" || return 1
+  LC_ALL=C comm -13 "${PROBE}/wanted" "${PROBE}/on-disk"
 }
 
-if [[ "${MODE}" == stack ]]; then
+if [[ "${MODE}" == stack && "$(pwd)/" != */.terragrunt-stack/* ]]; then
   STALE=$(stale_stack_units) || exit 1
   if [[ -n "${STALE}" && "${VERB}" == destroy ]]; then
     echo "Notice: ${STALE//$'\n'/, } are no longer in the stack file. This destroy will destroy them too." >&2
@@ -101,11 +108,24 @@ if [[ "${MODE}" == stack ]]; then
     cat >&2 <<'MSG'
 
 A stack run would run them too. A clean deletes every generated folder, so check them first.
+First make sure that the stack file really no longer defines them. Never destroy a unit that it still defines.
   1. In each folder above, run `terragrunt state list`.
   2. If it fails, do not run the clean. Fix the error first (see scripts/README.md).
   3. If a folder lists resources, run `terragrunt destroy` in that folder.
   4. When every folder lists no resources, run `terragrunt stack clean` in the stack folder.
 MSG
+    exit 1
+  fi
+fi
+
+# A run --all over stack folders would act on whatever units happen to be generated, stale ones
+# included, and the confirmation could not name what runs. Each stack folder is applied on its own.
+if [[ "${MODE}" == units && ("${VERB}" == apply || "${VERB}" == destroy) ]]; then
+  STACKS=$(find . -mindepth 2 \( -name .terragrunt-cache -o -name .terraform -o -name .terragrunt-stack \) -prune \
+    -o -name terragrunt.stack.hcl -printf '%h\n' | sed 's|^\./||' | LC_ALL=C sort)
+  if [[ -n "${STACKS}" ]]; then
+    echo "Error: '$(target_label)' holds stack folders, so '${VERB}' does not run over it. Select one of them:" >&2
+    sed 's/^/  /' <<<"${STACKS}" >&2
     exit 1
   fi
 fi
