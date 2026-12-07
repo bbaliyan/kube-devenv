@@ -45,7 +45,7 @@ job() {
 # The units, the stack file and the plain root are real files in tests/fixtures/terragrunt/.
 # The copy is a git repository because the units find their module with get_repo_root().
 lab="$work/lab"
-cp -r "$repo/tests/fixtures/terragrunt" "$lab"
+cp -R "$repo/tests/fixtures/terragrunt" "$lab"
 git -C "$lab" init -q
 
 kube_tf() { # <folder below live/> <verb> — the confirmation word is the folder path
