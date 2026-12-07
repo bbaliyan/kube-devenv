@@ -83,7 +83,7 @@ ARG YAMLFMT_VERSION=0.21.0
 ARG SHFMT_VERSION=3.15.0
 
 # renovate: datasource=github-releases depName=koalaman/shellcheck
-ARG SHELLCHECK_VERSION=0.11.0
+ARG SHELLCHECK_VERSION=0.12.0
 
 # renovate: datasource=github-releases depName=hadolint/hadolint
 ARG HADOLINT_VERSION=2.15.1
