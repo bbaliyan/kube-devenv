@@ -110,10 +110,15 @@ stale_expect() {
   fi
 }
 stack_dir_exists() { [[ -f "$stale/$1/terragrunt.hcl" ]]; }
-# The scratch copy is made in TMPDIR, so give the check one of its own.
+# The scratch copy is <TMPDIR>/<random>/<repository name>. Terragrunt may keep files of its
+# own in TMPDIR, so look for that copy only.
 export TMPDIR="$work/tmp"
 mkdir -p "$TMPDIR"
-no_probe_left() { [[ -z "$(find "$TMPDIR" -name terragrunt.stack.hcl -print -quit)" ]]; }
+no_probe_left() {
+  compgen -G "$TMPDIR/*/lab" >/dev/null || return 0
+  find "$TMPDIR" -maxdepth 4 | head -20
+  return 1
+}
 
 fresh
 top_stack a b
