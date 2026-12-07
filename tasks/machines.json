@@ -24,7 +24,7 @@
     },
     {
       "label": "$(debug-stop) Stop Node",
-      "detail": "Stop one node, or all of them, rather than waiting for a schedule. Start Node brings them back.",
+      "detail": "Stop one node, or all of them, rather than waiting for a schedule. Start Node brings stopped nodes back, but not autoscaled groups.",
       "type": "shell",
       "command": "kube-run kube-stop",
       "presentation": {

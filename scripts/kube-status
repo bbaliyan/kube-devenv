@@ -15,7 +15,7 @@
 set -euo pipefail
 source kube-common.sh
 
-pick_unit
+pick_unit --nodes k8s
 terragrunt_outputs
 require_k8s_nodes
 NODE_PROVIDER=$(echo "${TF_OUTPUTS}" | jq -r '.node_provider.value')
@@ -42,15 +42,7 @@ case "${NODE_PROVIDER}" in
 
   aws)
     AWS_REGION=$(echo "${TF_OUTPUTS}" | jq -r '.aws_region.value')
-    aws ssm send-command \
-      --instance-ids "${NODE_INSTANCE_ID}" \
-      --region "${AWS_REGION}" \
-      --document-name "AWS-RunShellScript" \
-      --parameters "commands=[$(jq -Rs . <<<"${PROBE_SCRIPT}")]" \
-      --query "Command.CommandId" --output text \
-      | xargs -I{} aws ssm get-command-invocation \
-          --instance-id "${NODE_INSTANCE_ID}" --region "${AWS_REGION}" --command-id {} \
-          --query "StandardOutputContent" --output text
+    ssm_run "${NODE_INSTANCE_ID}" "${AWS_REGION}" "commands=[$(jq -Rs . <<<"${PROBE_SCRIPT}")]"
     ;;
 
   azure)

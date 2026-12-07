@@ -27,6 +27,10 @@ mkdir -p "$work/bin"
 cat >"$work/bin/terragrunt" <<'STUB'
 #!/usr/bin/env bash
 echo "terragrunt $*" >>"$LOG"
+if [[ "${1:-}" == output && -f .fail ]]; then
+  echo "Error: token expired" >&2
+  exit 1
+fi
 if [[ "${1:-}" == output && "${2:-}" == -json ]]; then
   cat .outputs.json 2>/dev/null || echo '{}'
 fi
@@ -41,7 +45,7 @@ cat >"$work/bin/fzf" <<'STUB'
 #!/usr/bin/env bash
 input="$(cat)"
 echo "fzf" >>"$LOG"
-if [[ -n "${FZF_PICK:-}" ]]; then echo "$FZF_PICK"; else head -n1 <<<"$input"; fi
+if [[ -n "${FZF_PICK:-}" ]]; then grep -m1 -F -- "$FZF_PICK" <<<"$input" || echo "$FZF_PICK"; else head -n1 <<<"$input"; fi
 STUB
 chmod +x "$work/bin/"*
 export PATH="$repo/scripts:$work/bin:$PATH"
@@ -246,14 +250,44 @@ select_in live/aws/env
 FZF_PICK="two" run "$ws" "" "" kube-run kube-start
 check "a folder of units gets a unit picker, and the verb acts on the chosen unit" 0 "" '^aws ec2 start-instances --instance-ids i-two '
 ! grep -q 'i-machine' "$LOG" && ok "the other unit is left alone" || bad "the other unit is left alone"
-[[ "$(grep -c 'terragrunt output -json' "$LOG")" -eq 1 ]] && ok "the verb reads one unit's outputs once" || bad "the verb reads one unit's outputs once"
+[[ "$(grep -c 'terragrunt output -json' "$LOG")" -eq 2 ]] && ok "each unit's outputs are read once" || bad "each unit's outputs are read once"
 
 FZF_PICK="all" run "$ws" "" "" kube-run kube-start
 check "Start offers all units and starts every machine in them" 0 "" '^aws ec2 start-instances --instance-ids i-machine '
 grep -q 'i-two' "$LOG" && ok "all units includes the second unit" || bad "all units includes the second unit"
 
-FZF_PICK="one" run "$ws" "" "" kube-run kube-kubeconfig
-check "a wrong-kind unit chosen from the picker is refused after one read" nonzero "^Error: 'aws/env/one' is not a cluster" "" '^aws'
+run "$ws" "" "" kube-run kube-kubeconfig
+check "a folder with no cluster in it is refused, with no picker" nonzero "^Error: 'aws/env' is not a cluster" "" '^(aws|fzf)'
+
+# ---- units that cannot be read ---------------------------------------------------
+
+ws=$(new_ws unread)
+unit "$ws" live/aws/env/good "$machine"
+unit "$ws" live/aws/env/garbled 'not json'
+run "$ws" live/aws/env "" kube-shell
+check "a unit with unreadable outputs is named, and the others still work" 0 "could not read 1 of 2 units. The first error, from garbled" '^aws ssm start-session --target i-machine '
+
+: >"$ws/live/aws/env/good/.fail"
+: >"$ws/live/aws/env/garbled/.fail"
+run "$ws" live/aws/env "" kube-shell
+check "when no unit can be read it says so, not that there are no machines" nonzero "could not read any unit" "" '^(aws|fzf)'
+
+# ---- the picker offers only what the verb can act on ----------------------------
+
+ws=$(new_ws shell)
+unit "$ws" live/aws/23/.terragrunt-stack/eu/.terragrunt-stack/s3-buckets '{}'
+unit "$ws" live/aws/23/.terragrunt-stack/eu/.terragrunt-stack/linux-nodes "$machine"
+unit "$ws" live/aws/23/.terragrunt-stack/eu/.terragrunt-stack/dev-nodes "$machine2"
+: >"$ws/live/aws/23/terragrunt.stack.hcl"
+# This fzf also records the lines it was offered.
+cp "$work/bin/fzf" "$work/fzf.orig"
+printf '#!/usr/bin/env bash\ninput="$(cat)"\necho fzf >>"$LOG"\nsed "s/^/offered: /" <<<"$input" >>"$LOG"\ngrep -m1 -F -- "$FZF_PICK" <<<"$input"\n' >"$work/bin/fzf"
+FZF_PICK="dev-vm-2" run "$ws" live/aws/23 "" kube-shell
+check "Shell offers nodes and connects to the chosen one" 0 "dev-vm-2" '^aws ssm start-session --target i-two '
+grep -qE '^offered: dev-vm.*10\.0\.0\.9.*eu/linux-nodes' "$LOG" && ok "a node line names the node, its address and its unit" || bad "a node line names the node, its address and its unit"
+! grep -qE '^offered:.*(s3-buckets|terragrunt-stack)' "$LOG" && ok "units without nodes and generated folder names are not shown" || bad "units without nodes and generated folder names are not shown"
+[[ "$(grep -c '^fzf$' "$LOG")" -eq 1 ]] && ok "Shell asks once" || bad "Shell asks once"
+cp "$work/fzf.orig" "$work/bin/fzf"
 
 # ---- kube-tasks-merge: sets ---------------------------------------------------
 
@@ -283,6 +317,49 @@ run "$ws" "" "" kube-tasks-merge --sets core,bogus
 check "an unknown set is refused" nonzero "unknown set 'bogus'"
 
 grep -q 'select-folder' "$repo/tasks/core.json" && ! grep -rq 'select-cluster\|kube-init\|kube-apply' "$repo/tasks" && ok "the task files use the new names" || bad "the task files use the new names"
+
+# ---- failures must not destroy what was there ----------------------------------
+
+ws=$(new_ws keep)
+unit "$ws" live/aws/cl "$cluster"
+mkdir -p "$ws/home/.kube" && echo "old kubeconfig" >"$ws/home/.kube/cl-test-region-1.yaml"
+HOME="$ws/home" run "$ws" live/aws/cl "" kube-kubeconfig
+check "Kubeconfig fails when the node returns none" nonzero "did not return a kubeconfig" "aws ssm wait command-executed"
+[[ "$(cat "$ws/home/.kube/cl-test-region-1.yaml")" == "old kubeconfig" ]] && ok "the old kubeconfig is kept" || bad "the old kubeconfig is kept"
+
+unit "$ws" live/aws/eks '{"node_provider":{"value":"eks"},"aws_region":{"value":"test-region-1"},"cluster_name":{"value":"managed"}}'
+mkdir -p "$ws/home/.kube" && : >"$ws/home/.kube/managed-test-region-1.yaml"
+HOME="$ws/home" run "$ws" live/aws/eks "" kube-kubeconfig
+check "Kubeconfig works on an EKS cluster, which has no control-plane node" 0 "Written to" '^aws eks update-kubeconfig --name managed '
+
+got="$(printf 'Enable succeeded:\n[stdout]\napiVersion: v1\n\n[stderr]\nnoise\n' | bash -c 'source "$1"; azure_stdout' _ "$repo/scripts/kube-common.sh")"
+[[ "$got" == "apiVersion: v1" ]] && ok "the Azure wrapper is removed" || bad "the Azure wrapper is removed"
+
+mkdir -p "$ws/.vscode" "$ws/.devcontainer"
+echo "old tasks" >"$ws/.vscode/tasks.json"
+echo "{ broken" >"$ws/.devcontainer/tasks-custom.json"
+run "$ws" "" "" kube-tasks-merge
+check "a broken custom task file fails the merge" nonzero ""
+[[ "$(cat "$ws/.vscode/tasks.json")" == "old tasks" ]] && ok "the old tasks.json is kept" || bad "the old tasks.json is kept"
+
+mkdir -p "$ws/modules/m" && : >"$ws/modules/m/main.tf"
+run "$ws" "" "" select-folder modules/m
+check "select-folder refuses a folder outside live/" nonzero "is not under"
+
+# ---- all units: no stdin for ssh, and units without machines are left out -------
+
+ws=$(new_ws all)
+pve() { printf '{"node_provider":{"value":"proxmox"},"extra_node_refs":{"value":{"%s":{"instance_id":"%s","provider":"proxmox"}}}}' "$1" "$2"; }
+unit "$ws" live/proxmox/site/a "$(pve a 101)"
+unit "$ws" live/proxmox/site/b '{}'
+unit "$ws" live/proxmox/site/c "$(pve c 103)"
+# Like the real ssh, this one reads stdin.
+printf '#!/usr/bin/env bash\ncat >/dev/null\necho "ssh $*" >>"$LOG"\n' >"$work/bin/ssh"
+chmod +x "$work/bin/ssh"
+FZF_PICK="all" PROXMOX_VE_ENDPOINT="https://pve.test:8006" run "$ws" live/proxmox/site "" kube-stop
+check "Stop all leaves out a unit with no machines and succeeds" 0 "== a" "qm shutdown 101"
+! grep -q '== b' <<<"$OUT" && ok "the unit with no machines is not visited" || bad "the unit with no machines is not visited"
+grep -q 'qm shutdown 103' "$LOG" && ok "a unit after an ssh call still runs" || bad "a unit after an ssh call still runs"
 
 # The status probe on a node image that bakes both RKE2 units. A fake systemctl
 # answers from $ACTIVE (running unit) and $UNITS (unit files that exist).
