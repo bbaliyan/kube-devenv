@@ -41,7 +41,7 @@ cat >"$work/bin/fzf" <<'STUB'
 #!/usr/bin/env bash
 input="$(cat)"
 echo "fzf" >>"$LOG"
-if [[ -n "${FZF_PICK:-}" ]]; then echo "$FZF_PICK"; else head -n1 <<<"$input"; fi
+if [[ -n "${FZF_PICK:-}" ]]; then grep -m1 -F -- "$FZF_PICK" <<<"$input" || echo "$FZF_PICK"; else head -n1 <<<"$input"; fi
 STUB
 chmod +x "$work/bin/"*
 export PATH="$repo/scripts:$work/bin:$PATH"
@@ -246,14 +246,31 @@ select_in live/aws/env
 FZF_PICK="two" run "$ws" "" "" kube-run kube-start
 check "a folder of units gets a unit picker, and the verb acts on the chosen unit" 0 "" '^aws ec2 start-instances --instance-ids i-two '
 ! grep -q 'i-machine' "$LOG" && ok "the other unit is left alone" || bad "the other unit is left alone"
-[[ "$(grep -c 'terragrunt output -json' "$LOG")" -eq 1 ]] && ok "the verb reads one unit's outputs once" || bad "the verb reads one unit's outputs once"
+[[ "$(grep -c 'terragrunt output -json' "$LOG")" -eq 2 ]] && ok "each unit's outputs are read once" || bad "each unit's outputs are read once"
 
 FZF_PICK="all" run "$ws" "" "" kube-run kube-start
 check "Start offers all units and starts every machine in them" 0 "" '^aws ec2 start-instances --instance-ids i-machine '
 grep -q 'i-two' "$LOG" && ok "all units includes the second unit" || bad "all units includes the second unit"
 
-FZF_PICK="one" run "$ws" "" "" kube-run kube-kubeconfig
-check "a wrong-kind unit chosen from the picker is refused after one read" nonzero "^Error: 'aws/env/one' is not a cluster" "" '^aws'
+run "$ws" "" "" kube-run kube-kubeconfig
+check "a folder with no cluster in it is refused, with no picker" nonzero "^Error: 'aws/env' is not a cluster" "" '^(aws|fzf)'
+
+# ---- the picker offers only what the verb can act on ----------------------------
+
+ws=$(new_ws shell)
+unit "$ws" live/aws/23/.terragrunt-stack/eu/.terragrunt-stack/s3-buckets '{}'
+unit "$ws" live/aws/23/.terragrunt-stack/eu/.terragrunt-stack/linux-nodes "$machine"
+unit "$ws" live/aws/23/.terragrunt-stack/eu/.terragrunt-stack/dev-nodes "$machine2"
+: >"$ws/live/aws/23/terragrunt.stack.hcl"
+# This fzf also records the lines it was offered.
+cp "$work/bin/fzf" "$work/fzf.orig"
+printf '#!/usr/bin/env bash\ninput="$(cat)"\necho fzf >>"$LOG"\nsed "s/^/offered: /" <<<"$input" >>"$LOG"\ngrep -m1 -F -- "$FZF_PICK" <<<"$input"\n' >"$work/bin/fzf"
+FZF_PICK="dev-vm-2" run "$ws" live/aws/23 "" kube-shell
+check "Shell offers nodes and connects to the chosen one" 0 "dev-vm-2" '^aws ssm start-session --target i-two '
+grep -qE '^offered: dev-vm.*10\.0\.0\.9.*eu/linux-nodes' "$LOG" && ok "a node line names the node, its address and its unit" || bad "a node line names the node, its address and its unit"
+! grep -qE '^offered:.*(s3-buckets|terragrunt-stack)' "$LOG" && ok "units without nodes and generated folder names are not shown" || bad "units without nodes and generated folder names are not shown"
+[[ "$(grep -c '^fzf$' "$LOG")" -eq 1 ]] && ok "Shell asks once" || bad "Shell asks once"
+cp "$work/fzf.orig" "$work/bin/fzf"
 
 # ---- kube-tasks-merge: sets ---------------------------------------------------
 
@@ -312,7 +329,7 @@ mkdir -p "$ws/modules/m" && : >"$ws/modules/m/main.tf"
 run "$ws" "" "" select-folder modules/m
 check "select-folder refuses a folder outside live/" nonzero "is not under"
 
-# ---- all units: no stdin for ssh, and units without machines are skipped --------
+# ---- all units: no stdin for ssh, and units without machines are left out -------
 
 ws=$(new_ws all)
 pve() { printf '{"node_provider":{"value":"proxmox"},"extra_node_refs":{"value":{"%s":{"instance_id":"%s","provider":"proxmox"}}}}' "$1" "$2"; }
@@ -323,7 +340,8 @@ unit "$ws" live/proxmox/site/c "$(pve c 103)"
 printf '#!/usr/bin/env bash\ncat >/dev/null\necho "ssh $*" >>"$LOG"\n' >"$work/bin/ssh"
 chmod +x "$work/bin/ssh"
 FZF_PICK="all" PROXMOX_VE_ENDPOINT="https://pve.test:8006" run "$ws" live/proxmox/site "" kube-stop
-check "Stop all skips a unit with no machines and succeeds" 0 "Skipped: it lists no machines" "qm shutdown 101"
+check "Stop all leaves out a unit with no machines and succeeds" 0 "== a" "qm shutdown 101"
+! grep -q '== b' <<<"$OUT" && ok "the unit with no machines is not visited" || bad "the unit with no machines is not visited"
 grep -q 'qm shutdown 103' "$LOG" && ok "a unit after an ssh call still runs" || bad "a unit after an ssh call still runs"
 
 # The status probe on a node image that bakes both RKE2 units. A fake systemctl

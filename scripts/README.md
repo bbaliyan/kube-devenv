@@ -47,10 +47,12 @@ folder and run the verb yourself.
 Start, Stop, Shell, Tail, Status, Kubeconfig and Secrets act on **one unit**.
 
 - If the selected folder is a unit, the verb acts on it.
-- If the folder holds several units, or is a stack file, the verb shows a picker of the unit
-  paths below the folder. The picker reads files only. With one unit there is no prompt.
-- Start and Stop also offer **all**. They then act on every unit, one after the other. A unit
-  with no machines is skipped. A unit that fails is reported, and the others still run.
+- If the folder holds several units, or is a stack file, the verb reads the outputs of all
+  of them, a few at a time, and offers only what it can act on. Shell, Tail and Status list
+  the nodes (name, address and unit). The others list the units that qualify. With one
+  choice there is no prompt. A unit that cannot be read is reported.
+- Start and Stop also offer **all**. They then act on every unit that has machines, one
+  after the other. A unit that fails is reported, and the others still run.
 - The choice is not saved. To act often on one unit, select that folder with `select-folder`.
 - A stack file has units only after Terragrunt generated them. Run `kube-tf init` first.
 

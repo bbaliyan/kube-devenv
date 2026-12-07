@@ -15,7 +15,7 @@
 set -euo pipefail
 source kube-common.sh
 
-pick_unit
+pick_unit --nodes k8s
 terragrunt_outputs
 require_k8s_nodes
 NODE_PROVIDER=$(echo "${TF_OUTPUTS}" | jq -r '.node_provider.value')

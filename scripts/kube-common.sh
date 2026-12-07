@@ -98,15 +98,52 @@ refuse() {
   exit 1
 }
 
-# pick_unit [--all] — make the cwd the one unit a verb acts on. A unit stays as
-# it is. A folder of units, or a stack file, gets a picker of the unit paths
-# below it (files only, no state read). With one unit there is no prompt. The
-# choice is not saved. With --all the picker has an "all" entry: the helper
-# then sets PICKED_ALL=1 and leaves the cwd alone.
+# unit_nodes <outputs json> <machines|k8s|control-plane> — one "<name>\t<address>" line per node
+# the verb can act on, and nothing for a unit it cannot act on. For control-plane the one
+# line stands for the cluster.
+unit_nodes() {
+  case "$2" in
+    control-plane)
+      jq -r 'if .node_control_ref.value != null or .node_provider.value == "eks" then "cluster\t" else empty end' <<<"$1"
+      ;;
+    *)
+      _node_refs_from_outputs "$1" "$2" | jq -r 'to_entries[] | "\(.key)\t\(.value.ip // .value.instance_id)"'
+      ;;
+  esac
+}
+
+# read_unit_outputs <folder> <unit>... — `terragrunt output -json` of each unit, a few at a
+# time. Writes <folder>/<n>.json for the n-th unit, and <folder>/<n>.err when the read fails.
+read_unit_outputs() {
+  local into="$1" n=0 unit
+  shift
+  for unit in "$@"; do
+    (cd "${unit}" && terragrunt output -json </dev/null >"${into}/${n}.json" 2>"${into}/${n}.log" \
+      || mv "${into}/${n}.log" "${into}/${n}.err") &
+    n=$((n + 1))
+    if ((n % 6 == 0)); then wait; fi
+  done
+  wait
+}
+
+# pick_unit [--all] [--nodes] <machines|k8s|control-plane> — make the cwd the one unit a verb
+# acts on. A unit stays as it is. For a folder of units, or a stack file, it reads the outputs
+# of every unit below and offers only what the verb can act on: units, or with --nodes the
+# nodes themselves, which also sets PICKED_NODE. With one choice there is no prompt. The
+# choice is not saved. With --all the picker has an "all" entry: the helper then sets
+# PICKED_ALL=1 and USABLE_UNITS, and leaves the cwd alone.
 pick_unit() {
-  local with_all=0 units=() choice
-  [[ "${1:-}" == "--all" ]] && with_all=1
-  PICKED_ALL=0
+  local with_all=0 by_node=0 kind units=() rows=() owners=() names=() unread=()
+  local tmp i n nodes name address label choice shown=1,2
+  while [[ "${1:-}" == --* ]]; do
+    case "$1" in
+      --all) with_all=1 ;;
+      --nodes) by_node=1 shown=1,2,3 ;;
+    esac
+    shift
+  done
+  kind="$1"
+  PICKED_ALL=0 PICKED_NODE="" PICKED_OUTPUTS="" USABLE_UNITS=()
 
   case "$(target_mode)" in
     unit) return 0 ;;
@@ -114,43 +151,96 @@ pick_unit() {
     *) refuse "holds no unit" ;;
   esac
 
-  mapfile -t units < <(unit_dirs | sed "s|^$(pwd)/||")
+  mapfile -t units < <(unit_dirs)
   if [[ "${#units[@]}" -eq 0 ]]; then
     echo "Error: '$(target_label)' has no unit yet. For a stack file, run 'kube-tf init' to generate its units." >&2
     exit 1
   fi
-
-  if [[ "${#units[@]}" -eq 1 && "${with_all}" -eq 0 ]]; then
-    choice="${units[0]}"
-  else
-    choice=$({
-      ((with_all)) && echo all
-      printf '%s\n' "${units[@]}"
-    } | fzf --prompt="Select unit: " --height=15 --border --bind='left-click:accept') || {
-      echo "No unit selected." >&2
-      exit 1
-    }
-  fi
-
-  if [[ "${choice}" == all && "${with_all}" -eq 1 ]]; then
-    # shellcheck disable=SC2034 # read by kube-start and kube-stop, which source this file
-    PICKED_ALL=1
+  if [[ "${#units[@]}" -eq 1 ]]; then
+    cd "${units[0]}" || exit 1
     return 0
   fi
-  cd "${choice}" || exit 1
+
+  tmp=$(mktemp -d)
+  echo "Reading the outputs of ${#units[@]} units..." >&2
+  read_unit_outputs "${tmp}" "${units[@]}"
+
+  for i in "${!units[@]}"; do
+    label="${units[i]#"$(pwd)"/}"
+    label="${label//.terragrunt-stack\//}"
+    if [[ -f "${tmp}/${i}.err" ]]; then
+      unread+=("${i}")
+      USABLE_UNITS+=("${units[i]}") # "all" must report it, not drop it
+      continue
+    fi
+    nodes=$(unit_nodes "$(cat "${tmp}/${i}.json")" "${kind}")
+    [[ -n "${nodes}" ]] || continue
+    USABLE_UNITS+=("${units[i]}")
+    if ((by_node)); then
+      while IFS=$'\t' read -r name address; do
+        rows+=("${name}"$'\t'"${address}"$'\t'"${label}")
+        owners+=("${i}")
+        names+=("${name}")
+      done <<<"${nodes}"
+    else
+      rows+=("${label}"$'\t'"$(cut -f1 <<<"${nodes}" | paste -sd' ')")
+      owners+=("${i}")
+    fi
+  done
+
+  if [[ "${#unread[@]}" -gt 0 ]]; then
+    echo "Warning: could not read ${#unread[@]} of ${#units[@]} units. The first error:" >&2
+    tail -n 15 "${tmp}/${unread[0]}.err" >&2
+  fi
+  if [[ "${#rows[@]}" -eq 0 ]]; then
+    rm -rf "${tmp}"
+    case "${kind}" in
+      machines) refuse "lists no machines" ;;
+      k8s) refuse "is not a cluster: it lists no Kubernetes nodes" ;;
+      *) refuse "is not a cluster: it has no control-plane node" ;;
+    esac
+  fi
+
+  if [[ "${#rows[@]}" -eq 1 && "${with_all}" -eq 0 ]]; then
+    n=0
+  else
+    # The last field is the row's number. fzf hides it.
+    choice=$({
+      if ((with_all)); then printf 'all\tevery one below\t-\n'; fi
+      for n in "${!rows[@]}"; do printf '%s\t%s\n' "${rows[n]}" "${n}"; done
+    } | fzf --prompt="Select: " --height=15 --border --delimiter='\t' --with-nth="${shown}" \
+      --bind='left-click:accept') || {
+      rm -rf "${tmp}"
+      echo "Nothing selected." >&2
+      exit 1
+    }
+    n="${choice##*$'\t'}"
+    if [[ "${n}" == - ]]; then
+      rm -rf "${tmp}"
+      # shellcheck disable=SC2034 # read by kube-start and kube-stop, which source this file
+      PICKED_ALL=1
+      return 0
+    fi
+  fi
+
+  i="${owners[n]}"
+  if ((by_node)); then PICKED_NODE="${names[n]}"; fi
+  PICKED_OUTPUTS=$(cat "${tmp}/${i}.json")
+  rm -rf "${tmp}"
+  cd "${units[i]}" || exit 1
 }
 
-# for_each_unit <script> [args...] — run a verb-script in every unit below the
-# cwd with KUBE_ALL_NODES=1, which makes select_nodes take every node without a
-# prompt and require_machines skip a unit that has none. A unit that fails is
-# reported and the others still run. The exit status is non-zero when any unit
-# failed. The script gets no stdin: ssh would otherwise read the list of units.
+# for_each_unit <script> [args...] — run a verb-script in each unit that pick_unit found
+# usable, with KUBE_ALL_NODES=1, which makes select_nodes take every node without a
+# prompt. A unit that fails is reported and the others still run. The exit status is
+# non-zero when any unit failed. The script gets no stdin: ssh would otherwise read the
+# list of units.
 for_each_unit() {
   local unit failed=()
   while IFS= read -r unit; do
     echo "== ${unit#"$(pwd)"/}"
     (cd "${unit}" && KUBE_ALL_NODES=1 "$@" </dev/null) || failed+=("${unit#"$(pwd)"/}")
-  done < <(unit_dirs)
+  done < <(printf '%s\n' "${USABLE_UNITS[@]}")
   if [[ "${#failed[@]}" -gt 0 ]]; then
     echo "Failed in: ${failed[*]}" >&2
     return 1
@@ -158,9 +248,14 @@ for_each_unit() {
 }
 
 # terragrunt_outputs — read terragrunt output -json into TF_OUTPUTS, or exit
-# with a provider-neutral error. Call pick_unit first: this reads one unit.
+# with a provider-neutral error. Call pick_unit first: this reads one unit, or
+# takes what pick_unit already read.
 terragrunt_outputs() {
   [[ "$(target_mode)" == unit ]] || refuse "is not one unit. Select a unit"
+  if [[ -n "${PICKED_OUTPUTS:-}" ]]; then
+    TF_OUTPUTS="${PICKED_OUTPUTS}"
+    return 0
+  fi
   # shellcheck disable=SC2034 # read by the verb-scripts that source this file
   TF_OUTPUTS=$(terragrunt output -json) || {
     echo "Error: 'terragrunt output' failed (see output above) — common causes:" >&2
@@ -171,17 +266,9 @@ terragrunt_outputs() {
 }
 
 # require_machines — the unit's outputs must list machines (control-plane, worker,
-# static or extra node refs). For Start, Stop and Shell. Under "all units" a unit
-# with no machines, such as a security group, is skipped and is not a failure.
+# static or extra node refs). For Start, Stop and Shell.
 require_machines() {
-  local refs
-  refs=$(_node_refs_from_outputs "${TF_OUTPUTS}") || refuse "has outputs that cannot be read"
-  [[ -n "${refs}" ]] && return 0
-  if [[ "${KUBE_ALL_NODES:-0}" == 1 ]]; then
-    echo "Skipped: it lists no machines."
-    exit 0
-  fi
-  refuse "lists no machines"
+  [[ -n "$(_node_refs_from_outputs "${TF_OUTPUTS}")" ]] || refuse "lists no machines"
 }
 
 # require_k8s_nodes — the unit's outputs must list Kubernetes nodes, which leaves
@@ -244,6 +331,12 @@ select_node() {
     echo "  (AWS/Azure node pools don't expose one — they're ASG/VMSS-managed," >&2
     echo "  so Terraform has no per-node list to read)" >&2
     exit 1
+  fi
+
+  # pick_unit --nodes already asked.
+  if [[ -n "${PICKED_NODE:-}" ]]; then
+    echo "${refs_json}" | jq -c --arg n "${PICKED_NODE}" '.[$n] + {name: $n}'
+    return 0
   fi
 
   count=$(echo "${refs_json}" | jq 'length')

@@ -9,7 +9,7 @@
 set -euo pipefail
 source kube-common.sh
 
-pick_unit --all
+pick_unit --all machines
 if [[ "${PICKED_ALL}" == 1 ]]; then
   for_each_unit "$0"
   exit $?

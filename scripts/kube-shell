@@ -3,13 +3,13 @@
 # AWS/Azure use an inbound-port-free control-plane primitive (SSM /
 # run-command); Proxmox uses direct SSH to the VM (requires port 22 open to
 # the node — see live/proxmox/README.md).
-# Run from the selected folder (kube-run does this). With several units it asks
-# which one. Prompts to pick a node when the unit has more than one. Works on
+# Run from the selected folder (kube-run does this). With several units it lists the
+# nodes of all of them. Prompts to pick a node when there is more than one. Works on
 # any unit that lists machines, a standalone VM included.
 set -euo pipefail
 source kube-common.sh
 
-pick_unit
+pick_unit --nodes machines
 terragrunt_outputs
 require_machines
 NODE=$(select_node "${TF_OUTPUTS}")

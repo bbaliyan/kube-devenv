@@ -11,14 +11,14 @@
 # way kube-status/kube-shell reach a node: AWS/Azure via the inbound-port-free
 # control-plane primitive (SSM / run-command), Proxmox via direct SSH.
 #
-# Run from the selected folder (kube-run does this). With several units it asks
-# which one. Prompts to pick a node when the unit has more than one.
+# Run from the selected folder (kube-run does this). With several units it lists the
+# nodes of all of them. Prompts to pick a node when there is more than one.
 set -euo pipefail
 source kube-common.sh
 
 BOOTSTRAP_LOG=/var/log/kube-compute-bootstrap.log
 
-pick_unit
+pick_unit --nodes k8s
 terragrunt_outputs
 require_k8s_nodes
 NODE=$(select_node "${TF_OUTPUTS}" k8s)
