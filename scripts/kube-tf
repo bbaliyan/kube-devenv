@@ -95,7 +95,10 @@ stale_stack_units() {
   fi
   unit_folders "${copy}/${rel}" >"${PROBE}/wanted" || return 1
   unit_folders . >"${PROBE}/on-disk" || return 1
-  LC_ALL=C comm -13 "${PROBE}/wanted" "${PROBE}/on-disk"
+  LC_ALL=C comm -13 "${PROBE}/wanted" "${PROBE}/on-disk" || return 1
+  # Remove it here too. Some bash versions skip the EXIT trap of $(...) when its last
+  # command is a program, which left the copy behind after every successful check.
+  rm -rf "${PROBE}"
 }
 
 if [[ "${MODE}" == stack && "$(pwd)/" != */.terragrunt-stack/* ]]; then
