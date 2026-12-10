@@ -92,6 +92,27 @@ unit_dirs() {
     | sed 's|/terragrunt.hcl$||' | sort
 }
 
+# used_unit_dirs — unit_dirs without the units that an exclude block skips. The picker reads
+# the outputs of each unit, which costs a state read and fails for a unit that was never applied,
+# so it must not read a unit that this folder does not use. `terragrunt find` parses the files
+# and reads no state. If it fails, every unit is listed, as before.
+used_unit_dirs() {
+  local found path here
+  if [[ -f terragrunt.hcl ]]; then
+    pwd
+    return 0
+  fi
+  if ! found=$(terragrunt find --queue-construct-as=plan </dev/null 2>/dev/null); then
+    unit_dirs
+    return 0
+  fi
+  here=$(pwd)
+  while IFS= read -r path; do
+    # The output also lists stack folders, which hold a terragrunt.stack.hcl and no terragrunt.hcl.
+    if [[ -f "${path}/terragrunt.hcl" ]]; then echo "${here}/${path}"; fi
+  done <<<"${found}" | sort
+}
+
 # refuse <what> — the one-line refusal that every verb of a kind uses.
 refuse() {
   echo "Error: '$(target_label)' $1." >&2
@@ -151,7 +172,7 @@ pick_unit() {
     *) refuse "holds no unit" ;;
   esac
 
-  mapfile -t units < <(unit_dirs)
+  mapfile -t units < <(used_unit_dirs)
   if [[ "${#units[@]}" -eq 0 ]]; then
     echo "Error: '$(target_label)' has no unit yet. For a stack file, run 'kube-tf init' to generate its units." >&2
     exit 1
