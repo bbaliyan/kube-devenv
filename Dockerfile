@@ -59,7 +59,7 @@ ARG PACKER_VERSION=1.16.3
 ARG KUBECTL_VERSION=1.37.3
 
 # renovate: datasource=github-releases depName=helm/helm
-ARG HELM_VERSION=4.3.2
+ARG HELM_VERSION=4.3.3
 
 # renovate: datasource=github-releases depName=getsops/sops
 ARG SOPS_VERSION=3.13.3
@@ -131,7 +131,7 @@ ARG ANSIBLE_LINT_VERSION=26.11.1
 
 # botocore is not pinned: boto3 constrains it to a matching release.
 # renovate: datasource=pypi depName=boto3
-ARG BOTO3_VERSION=1.44.20
+ARG BOTO3_VERSION=1.44.21
 
 # renovate: datasource=galaxy-collection depName=amazon.aws
 ARG AMAZON_AWS_VERSION=11.5.1
