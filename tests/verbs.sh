@@ -294,11 +294,21 @@ unit "$ws" live/aws/env/second "$machine2"
 run "$ws" live/aws/env "" kube-shell
 [[ "$(grep -c 'terragrunt output -json' "$LOG")" -eq 2 ]] && ok "with two used units only those two are read" || bad "with two used units only those two are read"
 
-# When find fails, every unit is listed, as before.
+# When every unit is skipped, the error says so, and not that there is no unit yet.
+ws2=$(new_ws allskipped)
+unit "$ws2" live/aws/env/a "$machine"
+unit "$ws2" live/aws/env/b "$machine2"
+: >"$ws2/live/aws/env/a/.excluded"
+: >"$ws2/live/aws/env/b/.excluded"
+run "$ws2" live/aws/env "" kube-shell
+check "when every unit is skipped the error says so" nonzero "an exclude block skips every one of them" "" "^aws"
+
+# When find fails, every unit is listed, as before, with a warning.
 : >"$ws/live/aws/env/.nofind"
 rm -f "$ws/live/aws/env/skipped/.excluded" "$ws/live/aws/env/skipped/.fail"
 run "$ws" live/aws/env "" kube-shell
 [[ "$(grep -c 'terragrunt output -json' "$LOG")" -eq 3 ]] && ok "when find fails every unit is read" || bad "when find fails every unit is read"
+grep -q "terragrunt find. failed" <<<"$OUT" && ok "the fallback says why it is slow" || bad "the fallback says why it is slow"
 
 # ---- the picker offers only what the verb can act on ----------------------------
 

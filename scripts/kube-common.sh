@@ -103,6 +103,7 @@ used_unit_dirs() {
     return 0
   fi
   if ! found=$(terragrunt find --queue-construct-as=plan </dev/null 2>/dev/null); then
+    echo "Warning: 'terragrunt find' failed, so every unit is read, and this is slow." >&2
     unit_dirs
     return 0
   fi
@@ -173,6 +174,10 @@ pick_unit() {
   esac
 
   mapfile -t units < <(used_unit_dirs)
+  if [[ "${#units[@]}" -eq 0 ]] && [[ -n "$(unit_dirs)" ]]; then
+    echo "Error: '$(target_label)' has units, but an exclude block skips every one of them." >&2
+    exit 1
+  fi
   if [[ "${#units[@]}" -eq 0 ]]; then
     echo "Error: '$(target_label)' has no unit yet. For a stack file, run 'kube-tf init' to generate its units." >&2
     exit 1
