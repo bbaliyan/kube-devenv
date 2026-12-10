@@ -34,6 +34,12 @@ fi
 if [[ "${1:-}" == output && "${2:-}" == -json ]]; then
   cat .outputs.json 2>/dev/null || echo '{}'
 fi
+# find lists the units and stack folders below, and leaves out a unit with an .excluded file, as an exclude block does.
+if [[ "${1:-}" == find ]]; then
+  [[ -f .nofind ]] && exit 1
+  find . \( -name terragrunt.hcl -o -name terragrunt.stack.hcl \) -not -path '*/.terragrunt-cache/*' -printf '%h\n' \
+    | while read -r dir; do [[ -f "${dir}/.excluded" ]] || echo "${dir#./}"; done | sort
+fi
 STUB
 for tool in tofu aws; do
   cat >"$work/bin/$tool" <<STUB
@@ -271,6 +277,38 @@ check "a unit with unreadable outputs is named, and the others still work" 0 "co
 : >"$ws/live/aws/env/garbled/.fail"
 run "$ws" live/aws/env "" kube-shell
 check "when no unit can be read it says so, not that there are no machines" nonzero "could not read any unit" "" '^(aws|fzf)'
+
+# ---- units that an exclude block skips are not read ----------------------------
+
+ws=$(new_ws skipped)
+unit "$ws" live/aws/env/used "$machine"
+unit "$ws" live/aws/env/skipped "$machine2"
+: >"$ws/live/aws/env/skipped/.excluded"
+: >"$ws/live/aws/env/skipped/.fail"
+run "$ws" live/aws/env "" kube-shell
+check "a unit that the exclude block skips is neither read nor reported" 0 "" '^aws ssm start-session --target i-machine '
+[[ "$(grep -c 'terragrunt output -json' "$LOG")" -eq 1 ]] && ok "with one used unit only the verb reads it" || bad "with one used unit only the verb reads it"
+! grep -q 'could not read' <<<"$OUT" && ok "no warning about the skipped unit" || bad "no warning about the skipped unit"
+
+unit "$ws" live/aws/env/second "$machine2"
+run "$ws" live/aws/env "" kube-shell
+[[ "$(grep -c 'terragrunt output -json' "$LOG")" -eq 2 ]] && ok "with two used units only those two are read" || bad "with two used units only those two are read"
+
+# When every unit is skipped, the error says so, and not that there is no unit yet.
+ws2=$(new_ws allskipped)
+unit "$ws2" live/aws/env/a "$machine"
+unit "$ws2" live/aws/env/b "$machine2"
+: >"$ws2/live/aws/env/a/.excluded"
+: >"$ws2/live/aws/env/b/.excluded"
+run "$ws2" live/aws/env "" kube-shell
+check "when every unit is skipped the error says so" nonzero "an exclude block skips every one of them" "" "^aws"
+
+# When find fails, every unit is listed, as before, with a warning.
+: >"$ws/live/aws/env/.nofind"
+rm -f "$ws/live/aws/env/skipped/.excluded" "$ws/live/aws/env/skipped/.fail"
+run "$ws" live/aws/env "" kube-shell
+[[ "$(grep -c 'terragrunt output -json' "$LOG")" -eq 3 ]] && ok "when find fails every unit is read" || bad "when find fails every unit is read"
+grep -q "terragrunt find. failed" <<<"$OUT" && ok "the fallback says why it is slow" || bad "the fallback says why it is slow"
 
 # ---- the picker offers only what the verb can act on ----------------------------
 

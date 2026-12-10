@@ -47,8 +47,9 @@ folder and run the verb yourself.
 Start, Stop, Shell, Tail, Status, Kubeconfig and Secrets act on **one unit**.
 
 - If the selected folder is a unit, the verb acts on it.
-- If the folder holds several units, or is a stack file, the verb reads the outputs of all
-  of them, a few at a time, and offers only what it can act on. Shell, Tail and Status list
+- If the folder holds several units, or is a stack file, the verb reads the outputs of the units
+  that the folder uses, a few at a time, and offers only what it can act on. A unit that an
+  `exclude` block skips is not read. Shell, Tail and Status list
   the nodes (name, address and unit). The others list the units that qualify. With one
   choice there is no prompt. A unit that cannot be read is reported.
 - Start and Stop also offer **all**. They then act on every unit that has machines, one
