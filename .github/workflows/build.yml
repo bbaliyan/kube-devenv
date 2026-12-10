@@ -74,7 +74,8 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=sha,prefix=sha-
-            type=edge
+            # Lowest priority, so the version output (and KUBE_DEVENV_VERSION) stays sha-<commit>, not edge.
+            type=edge,priority=50
           labels: |
             org.opencontainers.image.licenses=Apache-2.0
 
