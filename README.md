@@ -281,7 +281,8 @@ docker buildx build --platform linux/arm64 --load -t kube-devenv:local .
 docker buildx build --platform linux/amd64 --load -t kube-devenv:local .
 ```
 
-> CI builds both architectures automatically on every `v*` tag via `.github/workflows/build.yml`.
+> CI builds both architectures on every `v*` tag and on every change to `main` that touches the image files, via `.github/workflows/build.yml`.
+> A `main` build gets two tags: `edge`, which always points to the newest `main` build, and `sha-<commit>`. Use `edge` to try a change before the release. Pin the digest too, as for any tag.
 > The `docker buildx create --name multi --driver docker-container --use` builder is only
 > needed if you want to build and push multi-arch locally.
 
