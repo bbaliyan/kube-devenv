@@ -13,6 +13,7 @@ trivy|trivy --version
 yamlfmt|yamlfmt --version
 shfmt|shfmt --version
 fzf|fzf --version
+bats|bats --version
 shellcheck|shellcheck --version
 hadolint|hadolint --version
 kubeconform|kubeconform -v

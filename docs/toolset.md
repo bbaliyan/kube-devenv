@@ -50,6 +50,7 @@ To add a tool, show one real use first. To remove one, check every repo that use
 |---|---|---|---|
 | AWS CLI | `kube-*` verb-scripts, kube-compute modules (`aws ssm`, `aws ec2`) | Keep | Core tool. |
 | Session Manager plugin | `kube-shell` and `kube-tail` (`aws ssm start-session`) | Keep | The AWS CLI needs it for these commands. |
+| `bats` | GitLab CI jobs that run `bats tests/unit` alongside ShellCheck and Python tests | Keep | Runs Bash tests without a separate image or a Docker socket. |
 | `nsupdate` (`dnsutils`) | kube-compute `dns-registration` module (local-exec) | Keep | Apply fails without it. |
 | `pre-commit` | `.pre-commit-config.yaml` and the devcontainer example in this repo | Keep | The repo config and the example `postCreateCommand` use it. |
 | pyyaml | `tests/check-gitlab-ci.sh` in several repos; kube-platform `Makefile` | Keep | Repo test scripts import `yaml`. |

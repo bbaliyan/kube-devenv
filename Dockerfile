@@ -150,6 +150,7 @@ ARG ANSIBLE_POSIX_VERSION=2.2.2
 # kickstart on a disc labelled OEMDRV). Without it, such a build fails before it starts.
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    bats \
     ca-certificates \
     curl \
     dnsutils \
