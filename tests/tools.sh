@@ -310,6 +310,14 @@ job "sops encrypts with an age key and decrypts back to the same value" 0 bash -
   ! grep -q s3cret secret.enc.yaml &&
   [ \"\$(SOPS_AGE_KEY_FILE=age.key sops --decrypt secret.enc.yaml)\" = 'token: s3cret' ]"
 
+# ---- Bash tests: discover a directory and propagate assertion failures ----------
+
+mkdir "$work/unit"
+printf '%s\n' '@test "captures output" { run echo ok; [ "$output" = ok ]; }' >"$work/unit/pass.bats"
+job "bats runs a directory of tests" 0 bats "$work/unit"
+printf '%s\n' '@test "fails" { false; }' >"$work/unit/fail.bats"
+job "bats fails the suite on a failed assertion" nonzero bats "$work/unit"
+
 # ---- lint and format tools: a bad input must fail, a good input must pass ----------
 
 printf 'a: 1\nb:\n  - x\n' >"$work/good.yaml"

@@ -36,6 +36,7 @@ row "terraform-docs" terraform-docs --version
 row "yamlfmt" yamlfmt --version
 row "shfmt" shfmt --version
 row "fzf" fzf --version
+row "bats" bats --version
 row "session-manager-plugin" session-manager-plugin --version
 row "ansible-core" ansible --version
 row "ansible-lint" ansible-lint --version

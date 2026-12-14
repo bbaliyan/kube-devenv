@@ -126,6 +126,7 @@ wrapper around a plain CLI command. In a pipeline, call `kube-tf` directly. See
 | `gitleaks` | Secret scanning (pre-commit + CI) |
 | `trivy` | IaC misconfiguration + image vulnerability scanning |
 | `yamlfmt` `shfmt` | Formatting linters |
+| `bats` | Run Bash test suites with Bats Core |
 | `shellcheck` `hadolint` `yamllint` | Shell, Dockerfile and YAML linters |
 | `tflint` | Terraform linter, with the AWS ruleset baked in (see [tflint](#tflint-and-terraform-docs)) |
 | `terraform-docs` | Writes and checks the input and output tables in a module README |
