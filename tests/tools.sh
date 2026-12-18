@@ -338,6 +338,32 @@ printf 'FROM alpine:3.20\nRUN echo hi\n' >"$work/Dockerfile.good"
 job "hadolint passes a pinned base image" 0 hadolint --failure-threshold warning "$work/Dockerfile.good"
 job "hadolint fails an unpinned base image" nonzero hadolint --failure-threshold warning "$work/Dockerfile.bad"
 
+# ---- Python: ruff, ty and uv, with no network and no Python download ------------------
+
+mkdir -p "$work/py"
+printf 'def double(value: int) -> int:\n    return value * 2\n' >"$work/py/good.py"
+printf 'import os\n\n\ndef double( value: int )->int:\n    return "x"\n' >"$work/py/bad.py"
+job "ruff check passes clean Python" 0 ruff check --no-cache "$work/py/good.py"
+job "ruff check fails an unused import" nonzero ruff check --no-cache "$work/py/bad.py"
+job "ruff format --check passes formatted Python" 0 ruff format --no-cache --check "$work/py/good.py"
+job "ruff format --check fails unformatted Python" nonzero ruff format --no-cache --check "$work/py/bad.py"
+job "ty passes well-typed Python" 0 ty check "$work/py/good.py"
+job "ty fails a wrong return type" nonzero ty check "$work/py/bad.py"
+
+export UV_CACHE_DIR="$work/uv-cache" UV_PYTHON_DOWNLOADS=never
+printf '[project]\nname = "demo"\nversion = "0.1.0"\nrequires-python = ">=3.11"\ndependencies = []\n' >"$work/py/pyproject.toml"
+job "uv locks, syncs and runs a project offline with the system Python" 0 bash -c "
+  cd '$work/py' && uv lock --offline && uv sync --offline --locked &&
+  uv run --offline --locked python -c 'from good import double; assert double(2) == 4'"
+job "uvx is present" 0 uvx --version
+
+# ---- actionlint -------------------------------------------------------------------------
+
+printf 'on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: make test-commit\n' >"$work/wf-good.yml"
+printf 'on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    needs: missing\n    steps:\n      - run: make test-commit\n' >"$work/wf-bad.yml"
+job "actionlint passes a valid workflow" 0 actionlint "$work/wf-good.yml"
+job "actionlint fails a job that needs a missing job" nonzero actionlint "$work/wf-bad.yml"
+
 # ---- Prometheus rules and Kubernetes manifests -------------------------------------
 
 cat >"$work/rules-good.yml" <<'YAML'

@@ -126,6 +126,7 @@ wrapper around a plain CLI command. In a pipeline, call `kube-tf` directly. See
 | `gitleaks` | Secret scanning (pre-commit + CI) |
 | `trivy` | IaC misconfiguration + image vulnerability scanning |
 | `yamlfmt` `shfmt` | Formatting linters |
+| `ruff` `ty` `uv` `actionlint` | Python lint, format and type checks, Python environments, and GitHub Actions workflow checks |
 | `bats` | Run Bash test suites with Bats Core |
 | `shellcheck` `hadolint` `yamllint` | Shell, Dockerfile and YAML linters |
 | `tflint` | Terraform linter, with the AWS ruleset baked in (see [tflint](#tflint-and-terraform-docs)) |
@@ -187,6 +188,9 @@ reaches every repo when it bumps the image pin.
 | `secrets.sh [dir] [base-ref]` | Runs gitleaks with the default rules plus `gitleaks.toml`: AWS account IDs and internal URL shapes. With a base ref (a pull request), it scans only `<base-ref>..HEAD`, so a bad commit on another branch cannot fail the check. Without one, it scans the full history of HEAD, never all refs. `make secrets BASE_REF=origin/main` passes the base ref. A repo with its own `.gitleaks.toml` should `[extend]` the shared file to add its allowlist. |
 | `commit-messages.sh <base-ref>` | Fails on a missing `Signed-off-by` (set `REQUIRE_SIGNOFF=0` to turn that off) and on `Co-Authored-By` or `Generated with` lines. A `Co-authored-by` line for a GitHub App (`name[bot] <id+name[bot]@users.noreply.github.com>`), which GitHub adds on a squash merge of a Renovate PR, passes. Skips when there is no base commit. |
 | `helm-kubeconform.sh [dir]` | Runs `helm lint` and `helm template` for every chart, then validates the output with kubeconform and a CRD schema catalog. A chart is rendered with its defaults and with each `<chart>/ci/*values.yaml`. Set `HELM_VALUES_ROOT=tests/values` to read the test values from `tests/values/<chart>/*.yaml` instead: a chart with such files is checked with each file and not with its defaults. Set `MANIFEST_DIRS` to check plain manifest folders too. |
+| `python.sh <file>...` | Runs `ruff check` and `ruff format --check` on the named files, with the repo's own Ruff settings. It does not run ty, which needs each project's own environment. |
+| `shell.sh <file>...` | Runs `shellcheck -S warning` and `shfmt -d` on the named files. Both tools read the dialect from the shebang or extension. shfmt takes its style from `.editorconfig` and defaults to tabs without one. |
+| `workflows.sh <file>...` | Runs actionlint on the named GitHub Actions workflows. actionlint also runs ShellCheck on their `run:` scripts. |
 | `pipeline-lint.sh [dir]` | Fails when a GitHub workflow or GitLab file runs a check itself. Pipeline files may only call `make`. List exceptions in `.pipelinelintignore`. |
 | `smoke.sh` | Runs the version command of every tool in `tools.txt`. The image build runs it, so a missing tool fails the build. |
 
@@ -233,7 +237,8 @@ Every tagged release (`ghcr.io/bbaliyan/kube-devenv:vX.Y.Z`) gets:
   fails when an entry has no date or the date has passed.
 - **A dependency version matrix**, in two places: the tool versions Renovate pins via
   Dockerfile `ARG`s (`tofu`, `terragrunt`, `kubectl`, `kubectl-ate`, `helm`, `sops`, `age`,
-  `gitleaks`, `trivy`, `tflint`, its AWS ruleset, `terraform-docs`, `yamlfmt`, `shfmt`, `fzf`, `ansible-core`,
+  `gitleaks`, `trivy`, `tflint`, its AWS ruleset, `terraform-docs`, `yamlfmt`, `shfmt`, `ruff`, `ty`, `uv`,
+  `actionlint`, `fzf`, `ansible-core`,
   `ansible-lint`, `boto3`, and the `amazon.aws`, `ansible.windows` and `ansible.posix`
   collections) are baked in as OCI labels (`io.kube-devenv.version.*`) — read them offline with
   `docker inspect ghcr.io/bbaliyan/kube-devenv:vX.Y.Z` or

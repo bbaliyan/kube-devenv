@@ -198,6 +198,90 @@ YAML
 echo ".github/workflows/build.yml" >"$repo/.pipelinelintignore"
 expect "pipeline-lint: a file listed in .pipelinelintignore is skipped" 0 "$pl" "$repo"
 
+# pipeline-lint: the Python and workflow checkers
+pl_case() { # <name> <want rc> <run line>
+  local dir
+  dir="$(new_repo pl-line)"
+  printf 'commit:\n  script:\n    - %s\n' "$3" >"$dir/.gitlab-ci.yml"
+  expect "pipeline-lint: $1" "$2" "$pl" "$dir"
+}
+for line in "ruff check ." "ruff format --check src" "uv run ruff check" "uvx ruff@1.0.0 check" \
+  "ruff --config ruff.toml check ." "make actionlint && actionlint" "ruff --no-cache check ." "python3 -m ruff check" "ty check" "uv run ty check src" "uv format --check" \
+  "uv check" "uv lock --check" "uv lock --offline --check" "uv pip check" "actionlint" "/usr/local/bin/actionlint .github/workflows/ci.yml"; do
+  pl_case "'$line' fails" 1 "$line"
+done
+for line in "make test-commit" "safety check" "uv sync --locked" "uv run make test" "make lint-actionlint" "make actionlint" \
+  "pip install ruff" "echo property checker"; do
+  pl_case "'$line' passes" 0 "$line"
+done
+
+# ── python.sh, shell.sh, workflows.sh ─────────────────────────────────────────
+for script in python.sh shell.sh workflows.sh; do
+  touch "$work/-"
+  expect "$script: refuse stdin even when a dash file exists" 2 bash -c 'cd "$1" && "$2" -' _ "$work" "$CHECKS_DIR/$script"
+  expect "$script: no arguments is a usage error" 2 "$CHECKS_DIR/$script"
+  expect "$script: a missing file is an error" 2 "$CHECKS_DIR/$script" "$work/no-such-file"
+  expect "$script: an empty name is an error" 2 "$CHECKS_DIR/$script" ""
+  expect "$script: a directory is an error" 2 "$CHECKS_DIR/$script" "$work"
+done
+
+src="$work/src dir"
+mkdir -p "$src"
+
+if command -v ruff >/dev/null; then
+  py="$CHECKS_DIR/python.sh"
+  printf 'VALUE = 1\n' >"$src/good file.py"
+  printf 'import os\n' >"$src/lint error.py"
+  printf 'VALUE=1\n' >"$src/unformatted.py"
+  printf 'def f() -> int:\n    return "x"\n' >"$src/type_error.py"
+  expect "python: clean files with spaces pass, by relative path" 0 bash -c "cd '$src' && '$py' 'good file.py'"
+  expect "python: a lint error fails" 1 bash -c "cd '$src' && '$py' 'good file.py' 'lint error.py'"
+  cp "$src/lint error.py" "$work/original"
+  for setting in fix fix-only; do
+    echo "$setting = true" >"$src/ruff.toml"
+    expect "python: $setting cannot hide lint errors" 1 "$py" "$src/lint error.py"
+    expect "python: $setting leaves bytes unchanged" 0 cmp "$work/original" "$src/lint error.py"
+  done
+  rm "$src/ruff.toml"
+  expect "python: an unformatted file fails" 1 "$py" "$src/unformatted.py"
+  expect "python: a type error passes, because ty is not run" 0 "$py" "$src/type_error.py"
+  expect "python: a file that is not named is not checked" 0 bash -c "cd '$src' && '$py' 'good file.py'"
+else
+  skip "python.sh cases" ruff
+fi
+
+if command -v shellcheck >/dev/null && command -v shfmt >/dev/null; then
+  sh="$CHECKS_DIR/shell.sh"
+  printf '#!/usr/bin/env bash\necho "$1"\n' >"$src/good script.sh"
+  printf '#!/usr/bin/env bash\necho $1\nfor f in $(ls); do echo "$f"; done\n' >"$src/warning.sh"
+  printf '#!/usr/bin/env bash\nif true; then\necho hi\nfi\n' >"$src/unformatted.sh"
+  # [[ ]] is valid bash and a warning in sh, so each file keeps its own dialect.
+  printf '#!/usr/bin/env bash\n[[ -n "$1" ]]\n' >"$src/bashism-bash"
+  printf '#!/bin/sh\n[[ -n "$1" ]]\n' >"$src/bashism-sh"
+  expect "shell: a clean file with spaces passes, by relative path" 0 bash -c "cd '$src' && '$sh' 'good script.sh'"
+  expect "shell: a ShellCheck warning fails" 1 "$sh" "$src/warning.sh"
+  expect "shell: an unformatted file fails" 1 "$sh" "$src/unformatted.sh"
+  expect_output "shell: both tools report on one run" "SC[0-9]+" "$sh" "$src/warning.sh" "$src/unformatted.sh"
+  expect_output "shell: both tools report on one run (shfmt)" "^\+" "$sh" "$src/warning.sh" "$src/unformatted.sh"
+  expect "shell: the bash shebang allows [[ ]]" 0 "$sh" "$src/bashism-bash"
+  expect "shell: the sh shebang does not allow [[ ]]" 1 "$sh" "$src/bashism-sh"
+  printf 'root = true\n[*]\nindent_style = space\nindent_size = 2\n' >"$src/.editorconfig"
+  printf '#!/usr/bin/env bash\nif true; then\n  echo hi\nfi\n' >"$src/two spaces.sh"
+  expect "shell: the style comes from .editorconfig" 0 "$sh" "$src/two spaces.sh"
+else
+  skip "shell.sh cases" "shellcheck and shfmt"
+fi
+
+if command -v actionlint >/dev/null; then
+  wf="$CHECKS_DIR/workflows.sh"
+  printf 'on: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: make x\n' >"$src/good flow.yml"
+  printf 'on: push\njobs:\n  a:\n    steps:\n      - run: make x\n' >"$src/bad flow.yml"
+  expect "workflows: a valid workflow with spaces passes, by relative path" 0 bash -c "cd '$src' && '$wf' 'good flow.yml'"
+  expect "workflows: a job with no runs-on fails" 1 bash -c "cd '$src' && '$wf' 'good flow.yml' 'bad flow.yml'"
+else
+  skip "workflows.sh cases" actionlint
+fi
+
 # ── smoke.sh ──────────────────────────────────────────────────────────────────
 sm="$CHECKS_DIR/smoke.sh"
 

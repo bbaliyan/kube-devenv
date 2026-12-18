@@ -12,6 +12,11 @@ gitleaks|gitleaks version
 trivy|trivy --version
 yamlfmt|yamlfmt --version
 shfmt|shfmt --version
+ruff|ruff --version
+ty|ty --version
+uv|uv --version
+uvx|uvx --version
+actionlint|actionlint -version
 fzf|fzf --version
 bats|bats --version
 shellcheck|shellcheck --version

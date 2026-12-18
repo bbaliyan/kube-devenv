@@ -16,6 +16,43 @@
       ],
       "datasourceTemplate": "github-release-attachments",
       "depNameTemplate": "agent-substrate/substrate"
+    },
+    {
+      "customType": "regex",
+      "description": "Ruff, ty and uv release archives: the tag in the URL and the SHA256 of the file, which Renovate updates together",
+      "managerFilePatterns": [
+        "/^Dockerfile$/"
+      ],
+      "matchStrings": [
+        "--checksum=sha256:(?<currentDigest>[a-f0-9]{64}) https://github\\.com/(?<depName>astral-sh/(?:ruff|ty|uv))/releases/download/(?<currentValue>[^/]+)/"
+      ],
+      "datasourceTemplate": "github-release-attachments"
+    },
+    {
+      "customType": "regex",
+      "description": "actionlint amd64 archive. Its file name repeats the version without the v, so the template rewrites the whole URL",
+      "managerFilePatterns": [
+        "/^Dockerfile$/"
+      ],
+      "matchStrings": [
+        "--checksum=sha256:(?<currentDigest>[a-f0-9]{64}) https://github\\.com/rhysd/actionlint/releases/download/(?<currentValue>v[^/]+)/actionlint_[^_]+_linux_amd64\\.tar\\.gz"
+      ],
+      "autoReplaceStringTemplate": "--checksum=sha256:{{{newDigest}}} https://github.com/rhysd/actionlint/releases/download/{{{newValue}}}/actionlint_{{{replace '^v' '' newValue}}}_linux_amd64.tar.gz",
+      "datasourceTemplate": "github-release-attachments",
+      "depNameTemplate": "rhysd/actionlint"
+    },
+    {
+      "customType": "regex",
+      "description": "actionlint arm64 archive. Its file name repeats the version without the v, so the template rewrites the whole URL",
+      "managerFilePatterns": [
+        "/^Dockerfile$/"
+      ],
+      "matchStrings": [
+        "--checksum=sha256:(?<currentDigest>[a-f0-9]{64}) https://github\\.com/rhysd/actionlint/releases/download/(?<currentValue>v[^/]+)/actionlint_[^_]+_linux_arm64\\.tar\\.gz"
+      ],
+      "autoReplaceStringTemplate": "--checksum=sha256:{{{newDigest}}} https://github.com/rhysd/actionlint/releases/download/{{{newValue}}}/actionlint_{{{replace '^v' '' newValue}}}_linux_arm64.tar.gz",
+      "datasourceTemplate": "github-release-attachments",
+      "depNameTemplate": "rhysd/actionlint"
     }
   ],
   "packageRules": [
@@ -31,6 +68,16 @@
       "prBodyNotes": [
         "Merge this only when the clusters move to this Agent Substrate release, because kubectl-ate must match it."
       ]
+    },
+    {
+      "description": "The archives pinned by checksum use the github-release-attachments datasource, which the preset's 3-day wait for releases does not cover. Give them the same wait as their version ARGs.",
+      "matchDepNames": [
+        "astral-sh/ruff",
+        "astral-sh/ty",
+        "astral-sh/uv",
+        "rhysd/actionlint"
+      ],
+      "minimumReleaseAge": "3 days"
     },
     {
       "description": "Skip terragrunt 1.1.4: it fails to load AWS config when a CA bundle is set (see the Dockerfile ARG). Patch updates auto-merge here, so without this the fix is reverted on the next run. Drop this rule once a release carries the fix.",

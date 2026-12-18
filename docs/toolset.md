@@ -42,6 +42,10 @@ To add a tool, show one real use first. To remove one, check every repo that use
 | `amazon.aws` collection | kube-compute `node-bootstrap` (`aws_ssm` connection) | Keep | Playbooks reach AWS nodes with it. |
 | `ansible.posix` collection | `kube-tf` enables the `profile_tasks` and `timer` callbacks | Keep | The verb-script depends on it. |
 | `ansible.windows` collection | Used with Ansible on Windows nodes. | Keep | Provides the Windows modules. |
+| Ruff (`ruff`) | Python commit checks through `checks/python.sh` | Keep | Lints and checks the format of Python. |
+| ty | Project-specific Python type checks | Keep | Type checking needs the project's own environment, so no shared script runs it. |
+| uv (`uv`, `uvx`) | Optional Python environment setup | Keep | Creates isolated environments using an installed interpreter. |
+| actionlint | GitHub workflow checks through `checks/workflows.sh` | Keep | Catches workflow errors before a push. |
 | fzf | `scripts/kube-common.sh` (unit and node pickers) | Keep | The VS Code tasks need it. |
 
 ## Other tools in the image
