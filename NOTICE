@@ -14,6 +14,10 @@ This product bundles third-party tools. Each retains its own license:
 - Trivy              Apache-2.0
 - yamlfmt            Apache-2.0
 - shfmt              BSD-3-Clause
+- Ruff               MIT
+- ty                 MIT
+- uv                 Apache-2.0 / MIT
+- actionlint         MIT
 - pre-commit         MIT
 - python3 / pyyaml   PSF / MIT
 

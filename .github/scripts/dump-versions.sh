@@ -35,6 +35,10 @@ row "tflint" tflint --version
 row "terraform-docs" terraform-docs --version
 row "yamlfmt" yamlfmt --version
 row "shfmt" shfmt --version
+row "ruff" ruff --version
+row "ty" ty --version
+row "uv" uv --version
+row "actionlint" actionlint -version
 row "fzf" fzf --version
 row "bats" bats --version
 row "session-manager-plugin" session-manager-plugin --version

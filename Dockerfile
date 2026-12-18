@@ -18,10 +18,31 @@ ADD --checksum=sha256:e202c6b9b655a24f4df65daf8c78695725ef32edc28854ae06bb966794
 # hadolint ignore=DL3006
 FROM kubectl-ate-${TARGETARCH} AS kubectl-ate
 
+# ── Python and workflow checker release archives ─────────────────────────────
+# Ruff, ty, uv and actionlint, pinned by version and SHA256. Renovate updates both
+# together (see renovate.json). The install step below unpacks them and fails if a
+# version ARG and a URL name different releases. Ruff, ty and uv are the static musl
+# builds: the amd64 glibc builds of Ruff and uv segfaulted under QEMU emulation.
+
+FROM scratch AS fast-tools-amd64
+ADD --checksum=sha256:f1be1196d663ca7cb4809fdb9fa1739987e6b4bde5a34b3b699d489199cdc212 https://github.com/astral-sh/ruff/releases/download/0.17.7/ruff-x86_64-unknown-linux-musl.tar.gz /ruff.tar.gz
+ADD --checksum=sha256:80ec879076c2c97f33c19f22600ea3a60bc9bf631703beb4d17bfbb8fea7cb01 https://github.com/astral-sh/ty/releases/download/1.4.0/ty-x86_64-unknown-linux-musl.tar.gz /ty.tar.gz
+ADD --checksum=sha256:9312d81a64fc84137f4dadcd7159dbe5d646abb5d1d409a7f3c5a3ba2f6eed3b https://github.com/astral-sh/uv/releases/download/0.13.15/uv-x86_64-unknown-linux-musl.tar.gz /uv.tar.gz
+ADD --checksum=sha256:8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8 https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz /actionlint.tar.gz
+
+FROM scratch AS fast-tools-arm64
+ADD --checksum=sha256:884bfa9e9b31a667ae92354a9ed8726db026202dd7e4acc8796c705c288793e9 https://github.com/astral-sh/ruff/releases/download/0.17.7/ruff-aarch64-unknown-linux-musl.tar.gz /ruff.tar.gz
+ADD --checksum=sha256:ed89cfcc99dad10d147f4c5213232ceff1a8a4add2186dbde65ff560a16f27ac https://github.com/astral-sh/ty/releases/download/1.4.0/ty-aarch64-unknown-linux-musl.tar.gz /ty.tar.gz
+ADD --checksum=sha256:eab6756903bfbaf27015064efa62cf673666824af90cae099f5ba309005fd133 https://github.com/astral-sh/uv/releases/download/0.13.15/uv-aarch64-unknown-linux-musl.tar.gz /uv.tar.gz
+ADD --checksum=sha256:325e971b6ba9bfa504672e29be93c24981eeb1c07576d730e9f7c8805afff0c6 https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_arm64.tar.gz /actionlint.tar.gz
+
+# hadolint ignore=DL3006
+FROM fast-tools-${TARGETARCH} AS fast-tools
+
 FROM debian:trixie-slim
 
 LABEL org.opencontainers.image.source="https://github.com/bbaliyan/kube-devenv"
-LABEL org.opencontainers.image.description="Operator toolchain image for the kube-compute platform (tofu, terragrunt, kubectl, kubectl-ate, helm, aws, sops, age, gh, trivy, yamlfmt, fzf, session-manager-plugin, ansible-core with ansible-lint, boto3 and the amazon.aws, ansible.windows and ansible.posix collections, make, and the commit-tier linters shellcheck, hadolint, kubeconform, yamllint, promtool, chart-testing and helm-unittest, tflint with the AWS ruleset, terraform-docs, with shared check scripts)"
+LABEL org.opencontainers.image.description="Operator toolchain image for the kube-compute platform (tofu, terragrunt, kubectl, kubectl-ate, helm, aws, sops, age, gh, trivy, yamlfmt, fzf, session-manager-plugin, ansible-core with ansible-lint, boto3 and the amazon.aws, ansible.windows and ansible.posix collections, make, uv, the Python checkers ruff and ty, and the commit-tier linters actionlint, shellcheck, hadolint, kubeconform, yamllint, promtool, chart-testing and helm-unittest, tflint with the AWS ruleset, terraform-docs, with shared check scripts)"
 LABEL org.opencontainers.image.licenses="Apache-2.0"
 
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
@@ -266,6 +287,36 @@ RUN curl -fsSL "https://github.com/mvdan/sh/releases/download/v${SHFMT_VERSION}/
     && chmod +x /usr/local/bin/shfmt \
     && shfmt --version
 
+# ── Python and workflow checks ────────────────────────────────────────────────
+# The archives come from the fast-tools stages at the top of this file.
+
+# renovate: datasource=github-releases depName=astral-sh/ruff
+ARG RUFF_VERSION=0.17.7
+
+# renovate: datasource=github-releases depName=astral-sh/ty
+ARG TY_VERSION=1.4.0
+
+# renovate: datasource=github-releases depName=astral-sh/uv
+ARG UV_VERSION=0.13.15
+
+# renovate: datasource=github-releases depName=rhysd/actionlint
+ARG ACTIONLINT_VERSION=1.7.12
+
+RUN --mount=type=bind,from=fast-tools,target=/mnt/fast-tools \
+    _arch=$([ "${TARGETARCH}" = "amd64" ] && echo "x86_64" || echo "aarch64") \
+    && for _tool in ruff ty; do \
+         tar -xzf "/mnt/fast-tools/${_tool}.tar.gz" --no-same-owner --strip-components=1 \
+           -C /usr/local/bin "${_tool}-${_arch}-unknown-linux-musl/${_tool}"; \
+       done \
+    && tar -xzf /mnt/fast-tools/uv.tar.gz --no-same-owner --strip-components=1 \
+       -C /usr/local/bin "uv-${_arch}-unknown-linux-musl/uv" "uv-${_arch}-unknown-linux-musl/uvx" \
+    && tar -xzf /mnt/fast-tools/actionlint.tar.gz --no-same-owner -C /usr/local/bin actionlint \
+    && ruff --version | grep -E "^ruff ${RUFF_VERSION}( |$)" \
+    && ty --version | grep -E "^ty ${TY_VERSION}( |$)" \
+    && uv --version | grep -E "^uv ${UV_VERSION}( |$)" \
+    && uvx --version \
+    && actionlint -version | grep -E "^v?${ACTIONLINT_VERSION}$"
+
 # ── fzf ───────────────────────────────────────────────────────────────────────
 
 # renovate: datasource=github-releases depName=junegunn/fzf
@@ -425,6 +476,10 @@ LABEL io.kube-devenv.version.tofu="${TOFU_VERSION}" \
       io.kube-devenv.version.trivy="${TRIVY_VERSION}" \
       io.kube-devenv.version.yamlfmt="${YAMLFMT_VERSION}" \
       io.kube-devenv.version.shfmt="${SHFMT_VERSION}" \
+      io.kube-devenv.version.ruff="${RUFF_VERSION}" \
+      io.kube-devenv.version.ty="${TY_VERSION}" \
+      io.kube-devenv.version.uv="${UV_VERSION}" \
+      io.kube-devenv.version.actionlint="${ACTIONLINT_VERSION}" \
       io.kube-devenv.version.fzf="${FZF_VERSION}" \
       io.kube-devenv.version.shellcheck="${SHELLCHECK_VERSION}" \
       io.kube-devenv.version.hadolint="${HADOLINT_VERSION}" \
