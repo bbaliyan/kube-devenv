@@ -9,10 +9,10 @@
 # that the clusters run, so Renovate never merges its update (see renovate.json).
 
 FROM scratch AS kubectl-ate-amd64
-ADD --checksum=sha256:4e0ae7354d34a58bc094b7d9eb640f759d34300cbc23ee5cdbe3f9e7e06ab35b --chmod=755 https://github.com/agent-substrate/substrate/releases/download/v1.0.1/kubectl-ate-linux-amd64 /kubectl-ate
+ADD --checksum=sha256:249ad8d16424c61bc03a941f47212de70288a212407b95084d058532bced320e --chmod=755 https://github.com/agent-substrate/substrate/releases/download/v1.1.0/kubectl-ate-linux-amd64 /kubectl-ate
 
 FROM scratch AS kubectl-ate-arm64
-ADD --checksum=sha256:e202c6b9b655a24f4df65daf8c78695725ef32edc28854ae06bb9667943f116c --chmod=755 https://github.com/agent-substrate/substrate/releases/download/v1.0.1/kubectl-ate-linux-arm64 /kubectl-ate
+ADD --checksum=sha256:82f06112165fc7256b7721fbced6b10bce70caa815ff6e85c4d34e52cc0aeca0 --chmod=755 https://github.com/agent-substrate/substrate/releases/download/v1.1.0/kubectl-ate-linux-arm64 /kubectl-ate
 
 # A stage of this file, so there is no image tag to pin.
 # hadolint ignore=DL3006
@@ -227,7 +227,7 @@ RUN curl -fsSL "https://dl.k8s.io/release/v${KUBECTL_VERSION}/bin/linux/${TARGET
 # name different releases.
 
 # renovate: datasource=github-releases depName=agent-substrate/substrate
-ARG KUBECTL_ATE_VERSION=v1.0.1
+ARG KUBECTL_ATE_VERSION=v1.1.0
 
 COPY --from=kubectl-ate /kubectl-ate /usr/local/bin/kubectl-ate
 RUN kubectl ate --version | grep -F "version ${KUBECTL_ATE_VERSION} "
