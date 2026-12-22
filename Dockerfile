@@ -77,7 +77,7 @@ ARG TERRAGRUNT_VERSION=1.2.4
 ARG PACKER_VERSION=1.16.3
 
 # renovate: datasource=github-releases depName=kubernetes/kubernetes
-ARG KUBECTL_VERSION=1.37.4
+ARG KUBECTL_VERSION=1.38.0
 
 # renovate: datasource=github-releases depName=helm/helm
 ARG HELM_VERSION=4.3.3
