@@ -27,13 +27,13 @@ FROM kubectl-ate-${TARGETARCH} AS kubectl-ate
 FROM scratch AS fast-tools-amd64
 ADD --checksum=sha256:f1be1196d663ca7cb4809fdb9fa1739987e6b4bde5a34b3b699d489199cdc212 https://github.com/astral-sh/ruff/releases/download/0.17.7/ruff-x86_64-unknown-linux-musl.tar.gz /ruff.tar.gz
 ADD --checksum=sha256:5e399a0d6299b2781657aa3fe1602d3ec18d47a39a262dd31f00be56be0a0023 https://github.com/astral-sh/ty/releases/download/1.5.0/ty-x86_64-unknown-linux-musl.tar.gz /ty.tar.gz
-ADD --checksum=sha256:9312d81a64fc84137f4dadcd7159dbe5d646abb5d1d409a7f3c5a3ba2f6eed3b https://github.com/astral-sh/uv/releases/download/0.13.15/uv-x86_64-unknown-linux-musl.tar.gz /uv.tar.gz
+ADD --checksum=sha256:fc144c577172cbfa374cba6d7c5495007e9d176cc8eea57b028797e8cce817d5 https://github.com/astral-sh/uv/releases/download/0.13.17/uv-x86_64-unknown-linux-musl.tar.gz /uv.tar.gz
 ADD --checksum=sha256:8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8 https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz /actionlint.tar.gz
 
 FROM scratch AS fast-tools-arm64
 ADD --checksum=sha256:884bfa9e9b31a667ae92354a9ed8726db026202dd7e4acc8796c705c288793e9 https://github.com/astral-sh/ruff/releases/download/0.17.7/ruff-aarch64-unknown-linux-musl.tar.gz /ruff.tar.gz
 ADD --checksum=sha256:d346323aa67b1d38c0f4479ba7d649058e3affa90287ea03a42788a93dc2e431 https://github.com/astral-sh/ty/releases/download/1.5.0/ty-aarch64-unknown-linux-musl.tar.gz /ty.tar.gz
-ADD --checksum=sha256:eab6756903bfbaf27015064efa62cf673666824af90cae099f5ba309005fd133 https://github.com/astral-sh/uv/releases/download/0.13.15/uv-aarch64-unknown-linux-musl.tar.gz /uv.tar.gz
+ADD --checksum=sha256:3dbbf7b37a9d0af4522ac710a56b76217ee99679f4aded4b1ceb6f72ee37d825 https://github.com/astral-sh/uv/releases/download/0.13.17/uv-aarch64-unknown-linux-musl.tar.gz /uv.tar.gz
 ADD --checksum=sha256:325e971b6ba9bfa504672e29be93c24981eeb1c07576d730e9f7c8805afff0c6 https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_arm64.tar.gz /actionlint.tar.gz
 
 # hadolint ignore=DL3006
@@ -152,7 +152,7 @@ ARG ANSIBLE_LINT_VERSION=26.11.1
 
 # botocore is not pinned: boto3 constrains it to a matching release.
 # renovate: datasource=pypi depName=boto3
-ARG BOTO3_VERSION=1.45.3
+ARG BOTO3_VERSION=1.45.5
 
 # renovate: datasource=galaxy-collection depName=amazon.aws
 ARG AMAZON_AWS_VERSION=11.5.2
@@ -297,7 +297,7 @@ ARG RUFF_VERSION=0.17.7
 ARG TY_VERSION=1.5.0
 
 # renovate: datasource=github-releases depName=astral-sh/uv
-ARG UV_VERSION=0.13.15
+ARG UV_VERSION=0.13.17
 
 # renovate: datasource=github-releases depName=rhysd/actionlint
 ARG ACTIONLINT_VERSION=1.7.12
