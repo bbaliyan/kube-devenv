@@ -26,13 +26,13 @@ FROM kubectl-ate-${TARGETARCH} AS kubectl-ate
 
 FROM scratch AS fast-tools-amd64
 ADD --checksum=sha256:f1be1196d663ca7cb4809fdb9fa1739987e6b4bde5a34b3b699d489199cdc212 https://github.com/astral-sh/ruff/releases/download/0.17.7/ruff-x86_64-unknown-linux-musl.tar.gz /ruff.tar.gz
-ADD --checksum=sha256:80ec879076c2c97f33c19f22600ea3a60bc9bf631703beb4d17bfbb8fea7cb01 https://github.com/astral-sh/ty/releases/download/1.4.0/ty-x86_64-unknown-linux-musl.tar.gz /ty.tar.gz
+ADD --checksum=sha256:5e399a0d6299b2781657aa3fe1602d3ec18d47a39a262dd31f00be56be0a0023 https://github.com/astral-sh/ty/releases/download/1.5.0/ty-x86_64-unknown-linux-musl.tar.gz /ty.tar.gz
 ADD --checksum=sha256:9312d81a64fc84137f4dadcd7159dbe5d646abb5d1d409a7f3c5a3ba2f6eed3b https://github.com/astral-sh/uv/releases/download/0.13.15/uv-x86_64-unknown-linux-musl.tar.gz /uv.tar.gz
 ADD --checksum=sha256:8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8 https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz /actionlint.tar.gz
 
 FROM scratch AS fast-tools-arm64
 ADD --checksum=sha256:884bfa9e9b31a667ae92354a9ed8726db026202dd7e4acc8796c705c288793e9 https://github.com/astral-sh/ruff/releases/download/0.17.7/ruff-aarch64-unknown-linux-musl.tar.gz /ruff.tar.gz
-ADD --checksum=sha256:ed89cfcc99dad10d147f4c5213232ceff1a8a4add2186dbde65ff560a16f27ac https://github.com/astral-sh/ty/releases/download/1.4.0/ty-aarch64-unknown-linux-musl.tar.gz /ty.tar.gz
+ADD --checksum=sha256:d346323aa67b1d38c0f4479ba7d649058e3affa90287ea03a42788a93dc2e431 https://github.com/astral-sh/ty/releases/download/1.5.0/ty-aarch64-unknown-linux-musl.tar.gz /ty.tar.gz
 ADD --checksum=sha256:eab6756903bfbaf27015064efa62cf673666824af90cae099f5ba309005fd133 https://github.com/astral-sh/uv/releases/download/0.13.15/uv-aarch64-unknown-linux-musl.tar.gz /uv.tar.gz
 ADD --checksum=sha256:325e971b6ba9bfa504672e29be93c24981eeb1c07576d730e9f7c8805afff0c6 https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_arm64.tar.gz /actionlint.tar.gz
 
@@ -294,7 +294,7 @@ RUN curl -fsSL "https://github.com/mvdan/sh/releases/download/v${SHFMT_VERSION}/
 ARG RUFF_VERSION=0.17.7
 
 # renovate: datasource=github-releases depName=astral-sh/ty
-ARG TY_VERSION=1.4.0
+ARG TY_VERSION=1.5.0
 
 # renovate: datasource=github-releases depName=astral-sh/uv
 ARG UV_VERSION=0.13.15
