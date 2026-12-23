@@ -236,6 +236,9 @@ Every tagged release (`ghcr.io/bbaliyan/kube-devenv:vX.Y.Z`) gets:
   a while, add it to `.trivyignore` with an `exp:YYYY-MM-DD` date. `make test-commit`
   fails when an entry has no date or the date has passed. It warns 14 days before
   the date, and the weekly scan puts that warning in the issue.
+- **A check against consumers.** Each run on `main` or a tag runs
+  `make test-commit` of `kube-compute` and `kube-platform` in the new image. A red
+  `consumers` job does not block the release.
 - **A scan before the push.** The build scans both architectures and publishes
   nothing on a CRITICAL finding that has a fix and is not in `.trivyignore`. Pull
   requests run the same scan.
