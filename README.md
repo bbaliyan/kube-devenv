@@ -234,7 +234,8 @@ Every tagged release (`ghcr.io/bbaliyan/kube-devenv:vX.Y.Z`) gets:
   `:latest` every Monday. Findings open one issue labelled `image-vulnerabilities`.
   Later scans update that issue, and a clean scan closes it. To accept a finding for
   a while, add it to `.trivyignore` with an `exp:YYYY-MM-DD` date. `make test-commit`
-  fails when an entry has no date or the date has passed.
+  fails when an entry has no date or the date has passed. It warns 14 days before
+  the date, and the weekly scan puts that warning in the issue.
 - **A scan before the push.** The build scans both architectures and publishes
   nothing on a CRITICAL finding that has a fix and is not in `.trivyignore`. Pull
   requests run the same scan.
