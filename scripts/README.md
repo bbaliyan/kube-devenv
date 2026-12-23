@@ -112,6 +112,10 @@ With one node there is no prompt.
 read from does not change the result, because the server address is rewritten to the
 cluster's shared name or IP.
 
+On Proxmox, Kubeconfig and Status log in over SSH and read a file that only root can read.
+The SSH user must be able to run `sudo` without a password. The default user of a cloud
+image can.
+
 ## Stale stack units
 
 Terragrunt regenerates the units that a stack file defines. It never deletes the folder of

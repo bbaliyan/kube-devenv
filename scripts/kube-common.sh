@@ -534,8 +534,9 @@ rewrite_kubeconfig() {
 # has no local kubeconfig to query, so unit-active is the strongest signal
 # available from the node itself. Assumes RKE2's default node-name (the OS
 # hostname) — this project's cloud-init/node-bootstrap templates don't
-# override --node-name. Shared by kube-status's three provider branches so
-# this probe logic isn't triplicated per-provider.
+# override --node-name. Only root can read the kubeconfig, and on Proxmox the
+# probe runs as a normal user, so it uses sudo. Shared by kube-status's three
+# provider branches so this probe logic isn't triplicated per-provider.
 rke2_status_probe_script() {
   cat <<'PROBE'
 # The node image bakes both units and the role is chosen at launch, so use the
@@ -561,7 +562,7 @@ if systemctl is-failed --quiet "$UNIT"; then
 fi
 if [ "$UNIT" = rke2-server ]; then
   KUBECTL_BIN=$(command -v kubectl || echo /var/lib/rancher/rke2/bin/kubectl)
-  READY=$("$KUBECTL_BIN" --kubeconfig /etc/rancher/rke2/rke2.yaml get node "$(hostname)" --no-headers 2>/dev/null | awk '{print $2}')
+  READY=$(sudo -n "$KUBECTL_BIN" --kubeconfig /etc/rancher/rke2/rke2.yaml get node "$(hostname)" --no-headers 2>/dev/null | awk '{print $2}')
   if [ "$READY" = "Ready" ]; then echo complete; else echo in-progress; fi
 else
   echo complete

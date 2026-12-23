@@ -370,6 +370,13 @@ mkdir -p "$ws/home/.kube" && : >"$ws/home/.kube/managed-test-region-1.yaml"
 HOME="$ws/home" run "$ws" live/aws/eks "" kube-kubeconfig
 check "Kubeconfig works on an EKS cluster, which has no control-plane node" 0 "Written to" '^aws eks update-kubeconfig --name managed '
 
+pve_cluster='{"node_provider":{"value":"proxmox"},"cluster_name":{"value":"pve"},"node_control_ref":{"value":"101"},"cluster_ip":{"value":"192.0.2.10"},"control_plane_node_refs":{"value":{"cp-0":{"instance_id":"101","ip":"192.0.2.10","provider":"proxmox"}}}}'
+unit "$ws" live/proxmox/cl "$pve_cluster"
+printf '#!/usr/bin/env bash\necho "ssh $*" >>"$LOG"\necho "apiVersion: v1"\n' >"$work/bin/ssh"
+chmod +x "$work/bin/ssh"
+HOME="$ws/home" PROXMOX_VM_SSH_KEY=key run "$ws" live/proxmox/cl "" kube-kubeconfig
+check "Kubeconfig reads the file as root on Proxmox" 0 "Written to" 'sudo -n cat /etc/rancher/rke2/rke2.yaml$'
+
 got="$(printf 'Enable succeeded:\n[stdout]\napiVersion: v1\n\n[stderr]\nnoise\n' | bash -c 'source "$1"; azure_stdout' _ "$repo/scripts/kube-common.sh")"
 [[ "$got" == "apiVersion: v1" ]] && ok "the Azure wrapper is removed" || bad "the Azure wrapper is removed"
 
@@ -411,11 +418,17 @@ case "$1" in
   list-unit-files) for u in $UNITS; do echo "$u.service enabled"; done ;;
 esac
 STUB
+# Only root can read the kubeconfig, so this kubectl answers only through sudo.
 cat >"$probe_bin/kubectl" <<'STUB'
 #!/usr/bin/env bash
-echo "node Ready control-plane 1m v1"
+[[ "${AS_ROOT:-}" == 1 ]] && echo "node Ready control-plane 1m v1"
 STUB
-chmod +x "$probe_bin/systemctl" "$probe_bin/kubectl"
+cat >"$probe_bin/sudo" <<'STUB'
+#!/usr/bin/env bash
+[[ "$1" == -n ]] && shift
+AS_ROOT=1 exec "$@"
+STUB
+chmod +x "$probe_bin/systemctl" "$probe_bin/kubectl" "$probe_bin/sudo"
 probe_script="$(bash -c 'source "$1/scripts/kube-common.sh"; rke2_status_probe_script' _ "$repo")"
 probe() { # expected, ACTIVE, UNITS, FAILED
   local got
