@@ -41,5 +41,5 @@ scan-candidate:
 	    --ignore-unfixed --ignorefile .trivyignore --exit-code 1; \
 	done
 
-scan-image: trivyignore-expiry
+scan-image:
 	.github/scripts/scan-image.sh

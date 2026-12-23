@@ -234,7 +234,8 @@ Every tagged release (`ghcr.io/bbaliyan/kube-devenv:vX.Y.Z`) gets:
   `:latest` every Monday. Findings open one issue labelled `image-vulnerabilities`.
   Later scans update that issue, and a clean scan closes it. To accept a finding for
   a while, add it to `.trivyignore` with an `exp:YYYY-MM-DD` date. `make test-commit`
-  fails when an entry has no date or the date has passed.
+  fails when an entry has no date or the date has passed. It warns 14 days before
+  the date, and the weekly scan puts that warning in the issue.
 - **A check against consumers.** Each run on `main` or a tag runs
   `make test-commit` of `kube-compute` and `kube-platform` in the new image. A red
   `consumers` job does not block the release.
@@ -244,16 +245,17 @@ Every tagged release (`ghcr.io/bbaliyan/kube-devenv:vX.Y.Z`) gets:
 - **A dependency version matrix**, in two places: the tool versions Renovate pins via
   Dockerfile `ARG`s (`tofu`, `terragrunt`, `kubectl`, `kubectl-ate`, `helm`, `sops`, `age`,
   `gitleaks`, `trivy`, `tflint`, its AWS ruleset, `terraform-docs`, `yamlfmt`, `shfmt`, `ruff`, `ty`, `uv`,
-  `actionlint`, `fzf`, `ansible-core`,
+  `actionlint`, `fzf`, `aws-cli`, `session-manager-plugin`, `ansible-core`,
   `ansible-lint`, `boto3`, and the `amazon.aws`, `ansible.windows` and `ansible.posix`
   collections) are baked in as OCI labels (`io.kube-devenv.version.*`) — read them offline with
   `docker inspect ghcr.io/bbaliyan/kube-devenv:vX.Y.Z` or
-  `crane config ghcr.io/bbaliyan/kube-devenv:vX.Y.Z`, no registry UI needed. The full
-  set including tools that aren't Renovate-pinned (`aws`,
-  `session-manager-plugin` track upstream "latest" at build time) is in each
-  [GitHub Release](https://github.com/bbaliyan/kube-devenv/releases)' notes — built
-  by actually running that release's image, not just reading the Dockerfile, so it's
-  accurate even for the unpinned tools. The image carries `ansible-core`, `ansible-lint`,
+  `crane config ghcr.io/bbaliyan/kube-devenv:vX.Y.Z`, no registry UI needed. The
+  [GitHub Release](https://github.com/bbaliyan/kube-devenv/releases)' notes hold the
+  versions that the released image itself reports.
+- **Pinned build inputs.** The base image and `kubectl` are pinned by image digest.
+  `tofu`, `terragrunt`, `sops`, `helm-unittest`, `kubectl-ate`, `ruff`, `ty`, `uv`
+  and `actionlint` are pinned by SHA256. The build verifies the signature of `helm`.
+  The other tools are pinned by the version in their download URL. The image carries `ansible-core`, `ansible-lint`,
   `boto3` (with its matching `botocore`) and the `amazon.aws`, `ansible.windows` and
   `ansible.posix` collections, so a playbook that reaches AWS nodes over Session Manager runs
   with no install step, and the `ansible.posix.profile_tasks` and `ansible.posix.timer`

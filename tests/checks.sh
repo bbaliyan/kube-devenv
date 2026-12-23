@@ -552,6 +552,13 @@ printf '%s\n' 'CVE-2026-0003 exp:2020-01-01 reason:old' >"$work/ignore-expired"
 expect "check-trivyignore: an expired entry fails" 1 "$ti" "$work/ignore-expired"
 expect "check-trivyignore: the same entry passes before its date" 0 env TODAY=2019-12-31 "$ti" "$work/ignore-expired"
 
+printf '%s\n' 'CVE-2026-0004 exp:2026-01-15 reason:soon' >"$work/ignore-soon"
+expect "check-trivyignore: an entry that expires in 14 days passes" 0 env TODAY=2026-01-01 "$ti" "$work/ignore-soon"
+expect_output "check-trivyignore: an entry that expires in 14 days is warned about" \
+  "warning: entry expires on 2026-01-15: CVE-2026-0004" env TODAY=2026-01-01 "$ti" "$work/ignore-soon"
+out="$(TODAY=2025-12-31 "$ti" "$work/ignore-soon" 2>&1)"
+expect "check-trivyignore: an entry that expires in 15 days is not warned about" 0 test -z "$out"
+
 # ── scan-image.sh ─────────────────────────────────────────────────────────────
 si="$(cd "$CHECKS_DIR/../.github/scripts" && pwd)/scan-image.sh"
 if command -v jq >/dev/null; then
@@ -585,10 +592,10 @@ STUB
  {"VulnerabilityID":"CVE-2026-1111","PkgName":"libfoo","InstalledVersion":"1.0","FixedVersion":"1.1","Severity":"HIGH"}]}]}
 JSON
 
-  scan() { # <report> <open-issue> -> prints the gh log
+  scan() { # <report> <open-issue> [ignore-file] -> prints the gh log
     : >"$work/gh.log"
     PATH="$stubs:$PATH" GH_LOG="$work/gh.log" FAKE_REPORT="$1" FAKE_OPEN_ISSUE="$2" \
-      TRIVY_IGNORE_FILE="$work/ignore-empty" "$si" example.invalid/img:latest >/dev/null 2>&1
+      TODAY=2026-01-01 TRIVY_IGNORE_FILE="${3:-$work/ignore-empty}" "$si" example.invalid/img:latest >/dev/null 2>&1
     cat "$work/gh.log"
   }
 
@@ -602,6 +609,12 @@ JSON
   else
     ok "scan-image: a clean scan with no open issue does nothing"
   fi
+  expect_output "scan-image: an expired entry does not stop the report" "CVE-2026-1111" \
+    scan "$work/report-found.json" 7 "$work/ignore-expired"
+  expect_output "scan-image: the report names the expired entry" "entry expired on 2020-01-01: CVE-2026-0003" \
+    scan "$work/report-found.json" 7 "$work/ignore-expired"
+  expect_output "scan-image: a clean scan still reports an entry that expires soon" \
+    "entry expires on 2026-01-15: CVE-2026-0004" scan "$work/report-clean.json" "" "$work/ignore-soon"
 else
   skip "scan-image: issue handling" jq
 fi

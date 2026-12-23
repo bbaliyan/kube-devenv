@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Scan a published image for fixable CRITICAL and HIGH vulnerabilities and keep
-# one open issue in sync with the result. Findings open or update the issue;
-# a clean scan closes it. Never blocks a release.
+# one open issue in sync with the result. Findings, and ignore entries that have
+# expired or expire soon, open or update the issue; a scan with neither closes
+# it. Never blocks a release.
 # Needs: trivy, jq, gh (with GH_TOKEN and GH_REPO set).
 # Usage: scan-image.sh [image]   (default ghcr.io/$GITHUB_REPOSITORY_OWNER/kube-devenv:latest)
 set -euo pipefail
@@ -17,6 +18,14 @@ max_rows=50
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
+# Trivy stops ignoring an expired entry itself, so the scan runs either way.
+notices="$("$(dirname "$0")/../../checks/check-trivyignore.sh" "$ignore_file")" || true
+if [ -n "$notices" ]; then
+  echo "$notices"
+  # Shows on the run page.
+  echo "::warning::$ignore_file has entries that expired or expire within 14 days"
+fi
+
 trivy image --quiet \
   --severity CRITICAL,HIGH --ignore-unfixed \
   --ignorefile "$ignore_file" \
@@ -26,7 +35,7 @@ findings="$(jq '[.Results[]?.Vulnerabilities[]?] | unique_by(.VulnerabilityID + 
 count="$(jq 'length' <<<"$findings")"
 open_issue="$(gh issue list --label "$label" --state open --json number --jq '.[0].number // empty')"
 
-if [ "$count" -eq 0 ]; then
+if [ "$count" -eq 0 ] && [ -z "$notices" ]; then
   echo "scan: no findings in $image"
   if [ -n "$open_issue" ]; then
     gh issue close "$open_issue" --comment "The latest scan of \`$image\` found nothing. Closing."
@@ -40,6 +49,14 @@ run_url="${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY:-}/actions
   echo
   echo "Scanned: $(date -u +%F). Run: $run_url"
   echo
+  if [ -n "$notices" ]; then
+    echo "### Ignore list"
+    echo
+    echo '```'
+    echo "$notices"
+    echo '```'
+    echo
+  fi
   echo "| Severity | ID | Package | Installed | Fixed in |"
   echo "|---|---|---|---|---|"
   jq -r --argjson max "$max_rows" \
