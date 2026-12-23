@@ -235,6 +235,9 @@ Every tagged release (`ghcr.io/bbaliyan/kube-devenv:vX.Y.Z`) gets:
   Later scans update that issue, and a clean scan closes it. To accept a finding for
   a while, add it to `.trivyignore` with an `exp:YYYY-MM-DD` date. `make test-commit`
   fails when an entry has no date or the date has passed.
+- **A scan before the push.** The build scans both architectures and publishes
+  nothing on a CRITICAL finding that has a fix and is not in `.trivyignore`. Pull
+  requests run the same scan.
 - **A dependency version matrix**, in two places: the tool versions Renovate pins via
   Dockerfile `ARG`s (`tofu`, `terragrunt`, `kubectl`, `kubectl-ate`, `helm`, `sops`, `age`,
   `gitleaks`, `trivy`, `tflint`, its AWS ruleset, `terraform-docs`, `yamlfmt`, `shfmt`, `ruff`, `ty`, `uv`,

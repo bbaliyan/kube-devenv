@@ -11,6 +11,7 @@ on:
       - tests/**
       - Makefile
       - .trivyignore
+      - .github/actions/**
       - tasks/**
   pull_request: {}   # no path filter: the ruleset requires these jobs on every PR
   workflow_dispatch: {}
@@ -59,13 +60,7 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
-      - name: Build multi-arch image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
-        with:
-          context: .
-          platforms: linux/amd64,linux/arm64
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+      - uses: ./.github/actions/scan-candidate
 
   publish:
     if: github.event_name != 'pull_request'
@@ -106,6 +101,9 @@ jobs:
           labels: |
             org.opencontainers.image.licenses=Apache-2.0
 
+      - uses: ./.github/actions/scan-candidate
+
+      # The builder of the scan step holds every layer, so this pushes what was scanned.
       - name: Build multi-arch image
         id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
@@ -120,18 +118,10 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      # Install Trivy from the same version pinned in the Dockerfile ARG —
-      # single source of truth, consistent between local dev and CI.
-      - name: Install Trivy
-        run: |
-          TRIVY_VERSION=$(grep 'ARG TRIVY_VERSION=' Dockerfile | cut -d= -f2)
-          curl -fsSL "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" \
-            | tar -xz -C /usr/local/bin trivy
-          trivy --version
-
+      # The full report, HIGH findings included, for the Security tab.
       - name: Trivy image scan
         run: |
-          trivy image \
+          docker run --rm -v "$PWD":/workspace kube-devenv:candidate trivy image \
             --format sarif --output trivy.sarif \
             --severity CRITICAL,HIGH --ignore-unfixed --ignorefile .trivyignore --exit-code 0 \
             ghcr.io/${{ github.repository_owner }}/kube-devenv@${{ steps.build.outputs.digest }}
@@ -149,11 +139,12 @@ jobs:
       # actions/attest-* instead publish to GitHub's own Attestations store
       # (visible at /attestations on this repo) and verify with a plain
       # `gh attestation verify oci://ghcr.io/... --owner bbaliyan` — no need
-      # to know Fulcio issuer URLs or identity regexes. Reuses Trivy (already
-      # installed above) to generate the SBOM these get built from.
+      # to know Fulcio issuer URLs or identity regexes. Reuses Trivy (from the
+      # candidate image) to generate the SBOM these get built from.
       - name: Generate SBOM
         run: |
-          trivy image --format spdx-json --output sbom.spdx.json \
+          docker run --rm -v "$PWD":/workspace kube-devenv:candidate \
+            trivy image --format spdx-json --output sbom.spdx.json \
             ghcr.io/${{ github.repository_owner }}/kube-devenv@${{ steps.build.outputs.digest }}
 
       - name: Attest build provenance
