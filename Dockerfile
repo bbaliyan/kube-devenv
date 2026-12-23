@@ -39,7 +39,29 @@ ADD --checksum=sha256:325e971b6ba9bfa504672e29be93c24981eeb1c07576d730e9f7c8805a
 # hadolint ignore=DL3006
 FROM fast-tools-${TARGETARCH} AS fast-tools
 
-FROM debian:trixie-slim
+# ── Release binaries pinned by SHA256 ─────────────────────────────────────────
+# tofu, terragrunt, sops and helm-unittest. Renovate updates the version and the
+# checksum together (see renovate.json).
+
+FROM scratch AS tools-amd64
+ADD --checksum=sha256:a1a6709a90d0e83a8ad8108df9a1aeec7e9d33127670e5a4ccbe244125a79e44 https://github.com/opentofu/opentofu/releases/download/v1.13.11/tofu_1.13.11_linux_amd64.tar.gz /tofu.tar.gz
+ADD --checksum=sha256:333353b0cf5de257062f8794028f6dafe3c321782776b3ae8462954afa740bf7 https://github.com/gruntwork-io/terragrunt/releases/download/v1.2.4/terragrunt_linux_amd64 /terragrunt
+ADD --checksum=sha256:e5bec3346a873ae91d871550f3e698c1aad962aff462a080e40f25fde17fef6b https://github.com/getsops/sops/releases/download/v3.13.3/sops-v3.13.3.linux.amd64 /sops
+ADD --checksum=sha256:086174ce86e866266a70d1144764a8eac7dc04b9825141df09df0900773b040a https://github.com/helm-unittest/helm-unittest/releases/download/v1.3.0/helm-unittest-linux-amd64-1.3.0.tgz /helm-unittest.tgz
+
+FROM scratch AS tools-arm64
+ADD --checksum=sha256:f161e2190a1b1c743748bc73acb2a0d9f139e01334d10fbf5213ced0cf7484aa https://github.com/opentofu/opentofu/releases/download/v1.13.11/tofu_1.13.11_linux_arm64.tar.gz /tofu.tar.gz
+ADD --checksum=sha256:4dcd248653a7570030e2c8ef9df81473ed0fb22854cc792a39710a43567d5539 https://github.com/gruntwork-io/terragrunt/releases/download/v1.2.4/terragrunt_linux_arm64 /terragrunt
+ADD --checksum=sha256:53b0abacd38ef1b12a66d6c100956691b9cefce018d91f81e73ddf7438b94d77 https://github.com/getsops/sops/releases/download/v3.13.3/sops-v3.13.3.linux.arm64 /sops
+ADD --checksum=sha256:166bb056a03bd3d06bd7621157c01a3d386b17461a0a0f776311fe2670346e52 https://github.com/helm-unittest/helm-unittest/releases/download/v1.3.0/helm-unittest-linux-arm64-1.3.0.tgz /helm-unittest.tgz
+
+# hadolint ignore=DL3006
+FROM tools-${TARGETARCH} AS tools
+
+# The official kubectl image, pinned by the digest of its multi-arch index.
+FROM registry.k8s.io/kubectl:v1.38.0@sha256:7e9c684fa950b451d3e0a1a70f58ed5896873280819abdf83987bddbac65e9c5 AS kubectl
+
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 
 LABEL org.opencontainers.image.source="https://github.com/bbaliyan/kube-devenv"
 LABEL org.opencontainers.image.description="Operator toolchain image for the kube-compute platform (tofu, terragrunt, kubectl, kubectl-ate, helm, aws, sops, age, gh, trivy, yamlfmt, fzf, session-manager-plugin, ansible-core with ansible-lint, boto3 and the amazon.aws, ansible.windows and ansible.posix collections, make, uv, the Python checkers ruff and ty, and the commit-tier linters actionlint, shellcheck, hadolint, kubeconform, yamllint, promtool, chart-testing and helm-unittest, tflint with the AWS ruleset, terraform-docs, with shared check scripts)"
@@ -61,6 +83,9 @@ ENV LC_ALL=C.UTF-8
 ARG TARGETARCH
 
 # ── Tool versions (Renovate-managed) ──────────────────────────────────────────
+# A tool without a checksum or a signature check is pinned by the version in its
+# download URL only. apt packages and pip dependencies of the pinned packages
+# float, so that a rebuild takes their security fixes.
 
 # renovate: datasource=github-releases depName=opentofu/opentofu
 ARG TOFU_VERSION=1.13.11
@@ -133,6 +158,23 @@ ARG TFLINT_RULESET_AWS_VERSION=0.50.0
 # renovate: datasource=github-releases depName=terraform-docs/terraform-docs
 ARG TERRAFORM_DOCS_VERSION=0.25.1
 
+# renovate: datasource=pypi depName=pre-commit
+ARG PRE_COMMIT_VERSION=4.7.0
+
+# renovate: datasource=pypi depName=pyyaml
+ARG PYYAML_VERSION=6.0.5
+
+# renovate: datasource=pypi depName=packaging
+ARG PACKAGING_VERSION=26.4
+
+# AWS publishes no checksum file that Renovate can follow, so the versioned URL
+# is the pin for these two.
+# renovate: datasource=github-tags depName=aws/aws-cli
+ARG AWS_CLI_VERSION=2.44.7
+
+# renovate: datasource=github-tags depName=aws/session-manager-plugin versioning=loose
+ARG SESSION_MANAGER_PLUGIN_VERSION=1.2.936.0
+
 # renovate: datasource=pypi depName=yamllint
 ARG YAMLLINT_VERSION=1.38.0
 
@@ -190,20 +232,24 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # pre-commit + pyyaml. Debian owns the system `packaging` and pip cannot uninstall
 # it (no RECORD file), so pip installs its own copy beside it instead.
-RUN pip3 install --no-cache-dir --break-system-packages --ignore-installed packaging pre-commit pyyaml
+RUN pip3 install --no-cache-dir --break-system-packages --ignore-installed \
+    "packaging==${PACKAGING_VERSION}" \
+    "pre-commit==${PRE_COMMIT_VERSION}" \
+    "pyyaml==${PYYAML_VERSION}"
 
 # ── OpenTofu ──────────────────────────────────────────────────────────────────
+# The version check fails the build if the ARG and the URLs name different
+# releases. The same holds for the other tools from the pinned stages.
 
-RUN curl -fsSL "https://github.com/opentofu/opentofu/releases/download/v${TOFU_VERSION}/tofu_${TOFU_VERSION}_linux_${TARGETARCH}.tar.gz" \
-    | tar -xz -C /usr/local/bin tofu \
-    && tofu version
+RUN --mount=type=bind,from=tools,target=/mnt/tools \
+    tar -xzf /mnt/tools/tofu.tar.gz --no-same-owner -C /usr/local/bin tofu \
+    && tofu version | grep -Fx "OpenTofu v${TOFU_VERSION}"
 
 # ── Terragrunt ────────────────────────────────────────────────────────────────
 
-RUN curl -fsSL "https://github.com/gruntwork-io/terragrunt/releases/download/v${TERRAGRUNT_VERSION}/terragrunt_linux_${TARGETARCH}" \
-    -o /usr/local/bin/terragrunt \
-    && chmod +x /usr/local/bin/terragrunt \
-    && terragrunt --version
+RUN --mount=type=bind,from=tools,target=/mnt/tools \
+    install -m 755 /mnt/tools/terragrunt /usr/local/bin/terragrunt \
+    && terragrunt --version | grep -E "v?${TERRAGRUNT_VERSION}$"
 
 # ── Packer ────────────────────────────────────────────────────────────────────
 
@@ -216,10 +262,8 @@ RUN curl -fsSL "https://releases.hashicorp.com/packer/${PACKER_VERSION}/packer_$
 
 # ── kubectl ───────────────────────────────────────────────────────────────────
 
-RUN curl -fsSL "https://dl.k8s.io/release/v${KUBECTL_VERSION}/bin/linux/${TARGETARCH}/kubectl" \
-    -o /usr/local/bin/kubectl \
-    && chmod +x /usr/local/bin/kubectl \
-    && kubectl version --client
+COPY --from=kubectl /bin/kubectl /usr/local/bin/kubectl
+RUN kubectl version --client | grep -Fx "Client Version: v${KUBECTL_VERSION}"
 
 # ── kubectl-ate ───────────────────────────────────────────────────────────────
 # The `kubectl ate` plugin of Agent Substrate. The binary comes from the stages at
@@ -233,17 +277,26 @@ COPY --from=kubectl-ate /kubectl-ate /usr/local/bin/kubectl-ate
 RUN kubectl ate --version | grep -F "version ${KUBECTL_ATE_VERSION} "
 
 # ── Helm ──────────────────────────────────────────────────────────────────────
+# Helm releases carry signatures and no checksum that Renovate can follow. The
+# build verifies the signature with the maintainer keys, pinned to one commit.
 
-RUN curl -fsSL "https://get.helm.sh/helm-v${HELM_VERSION}-linux-${TARGETARCH}.tar.gz" \
-    | tar -xz --strip-components=1 -C /usr/local/bin "linux-${TARGETARCH}/helm" \
+ADD --checksum=sha256:5de12e8dca75f8a72d1ad4e9a05a6f9de0356ee520bf0bd703bd2d37a536e85b https://raw.githubusercontent.com/helm/helm/5638c35399464b6432ba81b92a341218991efa5c/KEYS /tmp/helm-keys
+
+RUN _file="helm-v${HELM_VERSION}-linux-${TARGETARCH}.tar.gz" \
+    && GNUPGHOME="$(mktemp -d)" && export GNUPGHOME \
+    && gpg --batch --quiet --import /tmp/helm-keys \
+    && curl -fsSL "https://get.helm.sh/${_file}" -o /tmp/helm.tar.gz \
+    && curl -fsSL "https://github.com/helm/helm/releases/download/v${HELM_VERSION}/${_file}.asc" -o /tmp/helm.tar.gz.asc \
+    && gpg --batch --verify /tmp/helm.tar.gz.asc /tmp/helm.tar.gz \
+    && tar -xzf /tmp/helm.tar.gz --strip-components=1 -C /usr/local/bin "linux-${TARGETARCH}/helm" \
+    && rm -rf "$GNUPGHOME" /tmp/helm-keys /tmp/helm.tar.gz /tmp/helm.tar.gz.asc \
     && helm version
 
 # ── SOPS ──────────────────────────────────────────────────────────────────────
 
-RUN curl -fsSL "https://github.com/getsops/sops/releases/download/v${SOPS_VERSION}/sops-v${SOPS_VERSION}.linux.${TARGETARCH}" \
-    -o /usr/local/bin/sops \
-    && chmod +x /usr/local/bin/sops \
-    && sops --version
+RUN --mount=type=bind,from=tools,target=/mnt/tools \
+    install -m 755 /mnt/tools/sops /usr/local/bin/sops \
+    && sops --version --disable-version-check | grep -F "sops ${SOPS_VERSION}"
 
 # ── age ───────────────────────────────────────────────────────────────────────
 # age uses "arm64" not "aarch64"; TARGETARCH already matches.
@@ -365,7 +418,10 @@ RUN pip3 install --no-cache-dir --break-system-packages \
 
 # Plugins install per user by default; a system path lets any user find it.
 ENV HELM_PLUGINS=/usr/share/helm/plugins
-RUN helm plugin install https://github.com/helm-unittest/helm-unittest --version "v${HELM_UNITTEST_VERSION}" --verify=false \
+RUN --mount=type=bind,from=tools,target=/mnt/tools \
+    mkdir -p "${HELM_PLUGINS}/helm-unittest" \
+    && tar -xzf /mnt/tools/helm-unittest.tgz --no-same-owner -C "${HELM_PLUGINS}/helm-unittest" \
+    && helm plugin list | grep -E "^unittest[[:space:]]+${HELM_UNITTEST_VERSION}[[:space:]]" \
     && helm unittest --help >/dev/null
 
 # ── tflint and terraform-docs ─────────────────────────────────────────────────
@@ -394,21 +450,19 @@ RUN curl -fsSL "https://github.com/terraform-docs/terraform-docs/releases/downlo
 # AWS uses "x86_64" on amd64 and "aarch64" on arm64.
 
 RUN _arch=$([ "${TARGETARCH}" = "amd64" ] && echo "x86_64" || echo "aarch64") \
-    && curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-${_arch}.zip" -o /tmp/awscli.zip \
+    && curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-${_arch}-${AWS_CLI_VERSION}.zip" -o /tmp/awscli.zip \
     && unzip -q /tmp/awscli.zip -d /tmp \
     && /tmp/aws/install \
     && rm -rf /tmp/aws /tmp/awscli.zip \
-    && aws --version
+    && aws --version | grep -E "^aws-cli/${AWS_CLI_VERSION} "
 
 # ── AWS Session Manager Plugin ────────────────────────────────────────────────
-# Not Renovate-managed — AWS does not publish versioned releases to GitHub.
-
 RUN _pkg=$([ "${TARGETARCH}" = "amd64" ] && echo "ubuntu_64bit" || echo "ubuntu_arm64") \
-    && curl -fsSL "https://s3.amazonaws.com/session-manager-downloads/plugin/latest/${_pkg}/session-manager-plugin.deb" \
+    && curl -fsSL "https://s3.amazonaws.com/session-manager-downloads/plugin/${SESSION_MANAGER_PLUGIN_VERSION}/${_pkg}/session-manager-plugin.deb" \
        -o /tmp/session-manager-plugin.deb \
     && dpkg -i /tmp/session-manager-plugin.deb \
     && rm /tmp/session-manager-plugin.deb \
-    && session-manager-plugin --version
+    && session-manager-plugin --version | grep -Fx "${SESSION_MANAGER_PLUGIN_VERSION}"
 
 # ── Ansible ──────────────────────────────────────────────────────────────────
 # kube-compute's node-bootstrap module triggers `ansible-playbook` via a
@@ -459,9 +513,7 @@ RUN chmod +x /usr/share/kube-devenv/checks/*.sh \
 # ── Version metadata ──────────────────────────────────────────────────────────
 # Renovate-pinned tool versions as OCI labels — a per-image, offline-readable
 # dependency matrix (`docker inspect` / `crane config`, no registry UI or repo
-# access needed). Excludes aws-cli/session-manager-plugin: they track
-# upstream "latest" at build time rather than a pinned ARG, so there's nothing
-# static to label — see the release notes' version matrix for those instead.
+# access needed).
 
 LABEL io.kube-devenv.version.tofu="${TOFU_VERSION}" \
       io.kube-devenv.version.terragrunt="${TERRAGRUNT_VERSION}" \
@@ -490,6 +542,8 @@ LABEL io.kube-devenv.version.tofu="${TOFU_VERSION}" \
       io.kube-devenv.version.tflint="${TFLINT_VERSION}" \
       io.kube-devenv.version.tflint-ruleset-aws="${TFLINT_RULESET_AWS_VERSION}" \
       io.kube-devenv.version.terraform-docs="${TERRAFORM_DOCS_VERSION}" \
+      io.kube-devenv.version.aws-cli="${AWS_CLI_VERSION}" \
+      io.kube-devenv.version.session-manager-plugin="${SESSION_MANAGER_PLUGIN_VERSION}" \
       io.kube-devenv.version.yamllint="${YAMLLINT_VERSION}" \
       io.kube-devenv.version.ansible-core="${ANSIBLE_CORE_VERSION}" \
       io.kube-devenv.version.ansible-lint="${ANSIBLE_LINT_VERSION}" \

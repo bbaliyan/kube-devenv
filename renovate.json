@@ -53,6 +53,57 @@
       "autoReplaceStringTemplate": "--checksum=sha256:{{{newDigest}}} https://github.com/rhysd/actionlint/releases/download/{{{newValue}}}/actionlint_{{{replace '^v' '' newValue}}}_linux_arm64.tar.gz",
       "datasourceTemplate": "github-release-attachments",
       "depNameTemplate": "rhysd/actionlint"
+    },
+    {
+      "customType": "regex",
+      "description": "terragrunt binary: the tag in the URL and the SHA256 of the file",
+      "managerFilePatterns": [
+        "/^Dockerfile$/"
+      ],
+      "matchStrings": [
+        "--checksum=sha256:(?<currentDigest>[a-f0-9]{64}) https://github\\.com/gruntwork-io/terragrunt/releases/download/(?<currentValue>v[^/]+)/"
+      ],
+      "datasourceTemplate": "github-release-attachments",
+      "depNameTemplate": "gruntwork-io/terragrunt"
+    },
+    {
+      "customType": "regex",
+      "description": "opentofu/opentofu: the file name repeats the version, so the template rewrites the whole URL. depType holds the architecture",
+      "managerFilePatterns": [
+        "/^Dockerfile$/"
+      ],
+      "matchStrings": [
+        "--checksum=sha256:(?<currentDigest>[a-f0-9]{64}) https://github\\.com/opentofu/opentofu/releases/download/(?<currentValue>v[^/]+)/tofu_[^_]+_linux_(?<depType>amd64|arm64)\\.tar\\.gz"
+      ],
+      "autoReplaceStringTemplate": "--checksum=sha256:{{{newDigest}}} https://github.com/opentofu/opentofu/releases/download/{{{newValue}}}/tofu_{{{replace '^v' '' newValue}}}_linux_{{{depType}}}.tar.gz",
+      "datasourceTemplate": "github-release-attachments",
+      "depNameTemplate": "opentofu/opentofu"
+    },
+    {
+      "customType": "regex",
+      "description": "getsops/sops: the file name repeats the version, so the template rewrites the whole URL. depType holds the architecture",
+      "managerFilePatterns": [
+        "/^Dockerfile$/"
+      ],
+      "matchStrings": [
+        "--checksum=sha256:(?<currentDigest>[a-f0-9]{64}) https://github\\.com/getsops/sops/releases/download/(?<currentValue>v[^/]+)/sops-v[0-9.]+\\.linux\\.(?<depType>amd64|arm64)"
+      ],
+      "autoReplaceStringTemplate": "--checksum=sha256:{{{newDigest}}} https://github.com/getsops/sops/releases/download/{{{newValue}}}/sops-{{{newValue}}}.linux.{{{depType}}}",
+      "datasourceTemplate": "github-release-attachments",
+      "depNameTemplate": "getsops/sops"
+    },
+    {
+      "customType": "regex",
+      "description": "helm-unittest/helm-unittest: the file name repeats the version, so the template rewrites the whole URL. depType holds the architecture",
+      "managerFilePatterns": [
+        "/^Dockerfile$/"
+      ],
+      "matchStrings": [
+        "--checksum=sha256:(?<currentDigest>[a-f0-9]{64}) https://github\\.com/helm-unittest/helm-unittest/releases/download/(?<currentValue>v[^/]+)/helm-unittest-linux-(?<depType>amd64|arm64)-[0-9.]+\\.tgz"
+      ],
+      "autoReplaceStringTemplate": "--checksum=sha256:{{{newDigest}}} https://github.com/helm-unittest/helm-unittest/releases/download/{{{newValue}}}/helm-unittest-linux-{{{depType}}}-{{{replace '^v' '' newValue}}}.tgz",
+      "datasourceTemplate": "github-release-attachments",
+      "depNameTemplate": "helm-unittest/helm-unittest"
     }
   ],
   "packageRules": [
@@ -75,9 +126,29 @@
         "astral-sh/ruff",
         "astral-sh/ty",
         "astral-sh/uv",
-        "rhysd/actionlint"
+        "rhysd/actionlint",
+        "opentofu/opentofu",
+        "gruntwork-io/terragrunt",
+        "getsops/sops",
+        "helm-unittest/helm-unittest"
       ],
       "minimumReleaseAge": "3 days"
+    },
+    {
+      "description": "kubectl is pinned twice: the version ARG and the official image with its digest. One branch updates both, and the build fails until they agree.",
+      "matchDepNames": [
+        "kubernetes/kubernetes",
+        "registry.k8s.io/kubectl"
+      ],
+      "groupName": "kubectl",
+      "groupSlug": "kubectl"
+    },
+    {
+      "description": "registry.k8s.io gives Renovate no release date for an image, so the default timestamp-required holds its updates for ever.",
+      "matchPackageNames": [
+        "registry.k8s.io/**"
+      ],
+      "minimumReleaseAgeBehaviour": "timestamp-optional"
     },
     {
       "description": "Skip terragrunt 1.1.4: it fails to load AWS config when a CA bundle is set (see the Dockerfile ARG). Patch updates auto-merge here, so without this the fix is reverted on the next run. Drop this rule once a release carries the fix.",
