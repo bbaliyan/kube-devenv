@@ -1,0 +1,39 @@
+name: Scan the candidate image
+description: >-
+  Build both architectures, scan each of them and fail on a blocking finding.
+  Leaves the amd64 candidate loaded as kube-devenv:candidate. The builder keeps
+  the layers, so a later push publishes what was scanned.
+
+runs:
+  using: composite
+  steps:
+    - name: Build multi-arch image
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+      with:
+        context: .
+        platforms: linux/amd64,linux/arm64
+        cache-from: type=gha
+        cache-to: type=gha,mode=max
+
+    - name: Export the amd64 candidate
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+      with:
+        context: .
+        platforms: linux/amd64
+        tags: kube-devenv:candidate
+        outputs: type=docker,dest=${{ runner.temp }}/amd64.tar
+
+    - name: Export the arm64 candidate
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+      with:
+        context: .
+        platforms: linux/arm64
+        outputs: type=docker,dest=${{ runner.temp }}/arm64.tar
+
+    # The candidate holds the scanner, so the scan needs no download of it.
+    - name: Scan the candidate
+      shell: bash
+      run: |
+        docker load -i "$RUNNER_TEMP/amd64.tar"
+        docker run --rm -v "$PWD":/workspace -v "$RUNNER_TEMP":/candidates:ro kube-devenv:candidate \
+          make scan-candidate CANDIDATES="/candidates/amd64.tar /candidates/arm64.tar"
