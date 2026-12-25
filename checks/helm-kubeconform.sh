@@ -22,6 +22,7 @@ schema_args=(-strict -summary -schema-location default -schema-location "${CRD_S
 [ "${KUBECONFORM_IGNORE_MISSING_SCHEMAS:-0}" = "1" ] && schema_args+=(-ignore-missing-schemas)
 
 status=0
+number=0
 rendered="$(mktemp -d)"
 trap 'rm -rf "$rendered"' EXIT
 
@@ -42,10 +43,13 @@ while IFS= read -r chart_file; do
   for values in "${candidates[@]}"; do [ -f "$values" ] && cases+=("$values"); done
   [ "${#cases[@]}" -gt 0 ] || cases=("")
 
-  mkdir -p "$rendered/$chart"
+  # The number keeps a nested chart apart from the files of the chart around it.
+  number=$((number + 1))
+  out="$rendered/$number/$chart"
+  mkdir -p "$out"
   for values in "${cases[@]}"; do
     helm lint "$chart" ${values:+--values "$values"} || status=1
-    helm template "$chart" ${values:+--values "$values"} >"$rendered/$chart/$(basename "${values:-defaults.yaml}")" || status=1
+    helm template "$chart" ${values:+--values "$values"} >"$out/$(basename "${values:-defaults.yaml}")" || status=1
   done
 done < <(find . -name Chart.yaml -not -path '*/charts/*/charts/*' -not -path './.git/*' | sort)
 

@@ -399,14 +399,20 @@ YAML
   make_chart "$repo/charts/demo" '"many"'
   expect "helm-kubeconform: a chart rendering an invalid object fails" 1 "$hk" "$repo"
 
-  # Two charts. The output names the bad one, and kubeconform starts once, so no schema is downloaded twice.
-  make_chart "$repo/charts/good" 1
+  # Two charts, and the bad one is the last. The output names it, and kubeconform starts once, so no schema is
+  # downloaded twice.
+  make_chart "$repo/charts/a-good" 1
   expect_output "helm-kubeconform: the output names the chart of an invalid object" 'charts/demo/defaults.yaml - Deployment demo is invalid' "$hk" "$repo"
   mkdir -p "$work/hk-count"
   printf '#!/bin/sh\necho run >>"%s/runs"\nexec "%s" "$@"\n' "$work/hk-count" "$(command -v kubeconform)" >"$work/hk-count/kubeconform"
   chmod +x "$work/hk-count/kubeconform"
   expect "helm-kubeconform: one bad chart of two fails" 1 env PATH="$work/hk-count:$PATH" "$hk" "$repo"
+  expect_output "helm-kubeconform: both charts are validated" '2 resources found in 2 files' "$hk" "$repo"
   expect_output "helm-kubeconform: kubeconform runs once for all charts" '^1$' grep -c run "$work/hk-count/runs"
+  repo="$(new_repo hk-nested)"
+  make_chart "$repo" 1
+  make_chart "$repo/defaults.yaml" 1
+  expect_output "helm-kubeconform: a nested chart with the name of a rendered file is validated" '2 resources found in 2 files - Valid: 2' "$hk" "$repo"
   expect "helm-kubeconform: MANIFEST_DIRS is checked too" 1 env MANIFEST_DIRS=manifests "$hk" "$(
     repo="$(new_repo hk-manifests)"
     make_chart "$repo/charts/demo" 1
