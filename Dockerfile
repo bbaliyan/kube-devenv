@@ -25,13 +25,13 @@ FROM kubectl-ate-${TARGETARCH} AS kubectl-ate
 # builds: the amd64 glibc builds of Ruff and uv segfaulted under QEMU emulation.
 
 FROM scratch AS fast-tools-amd64
-ADD --checksum=sha256:f1be1196d663ca7cb4809fdb9fa1739987e6b4bde5a34b3b699d489199cdc212 https://github.com/astral-sh/ruff/releases/download/0.17.7/ruff-x86_64-unknown-linux-musl.tar.gz /ruff.tar.gz
+ADD --checksum=sha256:fdd7fac9ac7658db5c045c6683438e08e3f524f9bad68ed7e898b96e3915b96e https://github.com/astral-sh/ruff/releases/download/0.17.8/ruff-x86_64-unknown-linux-musl.tar.gz /ruff.tar.gz
 ADD --checksum=sha256:5e399a0d6299b2781657aa3fe1602d3ec18d47a39a262dd31f00be56be0a0023 https://github.com/astral-sh/ty/releases/download/1.5.0/ty-x86_64-unknown-linux-musl.tar.gz /ty.tar.gz
 ADD --checksum=sha256:fc144c577172cbfa374cba6d7c5495007e9d176cc8eea57b028797e8cce817d5 https://github.com/astral-sh/uv/releases/download/0.13.17/uv-x86_64-unknown-linux-musl.tar.gz /uv.tar.gz
 ADD --checksum=sha256:8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8 https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz /actionlint.tar.gz
 
 FROM scratch AS fast-tools-arm64
-ADD --checksum=sha256:884bfa9e9b31a667ae92354a9ed8726db026202dd7e4acc8796c705c288793e9 https://github.com/astral-sh/ruff/releases/download/0.17.7/ruff-aarch64-unknown-linux-musl.tar.gz /ruff.tar.gz
+ADD --checksum=sha256:4c2f3c40d424e66fb888fad9b4fdae1f08459f45ddd09bb5b517cbdeac41e2aa https://github.com/astral-sh/ruff/releases/download/0.17.8/ruff-aarch64-unknown-linux-musl.tar.gz /ruff.tar.gz
 ADD --checksum=sha256:d346323aa67b1d38c0f4479ba7d649058e3affa90287ea03a42788a93dc2e431 https://github.com/astral-sh/ty/releases/download/1.5.0/ty-aarch64-unknown-linux-musl.tar.gz /ty.tar.gz
 ADD --checksum=sha256:3dbbf7b37a9d0af4522ac710a56b76217ee99679f4aded4b1ceb6f72ee37d825 https://github.com/astral-sh/uv/releases/download/0.13.17/uv-aarch64-unknown-linux-musl.tar.gz /uv.tar.gz
 ADD --checksum=sha256:325e971b6ba9bfa504672e29be93c24981eeb1c07576d730e9f7c8805afff0c6 https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_arm64.tar.gz /actionlint.tar.gz
@@ -44,13 +44,13 @@ FROM fast-tools-${TARGETARCH} AS fast-tools
 # checksum together (see renovate.json).
 
 FROM scratch AS tools-amd64
-ADD --checksum=sha256:a1a6709a90d0e83a8ad8108df9a1aeec7e9d33127670e5a4ccbe244125a79e44 https://github.com/opentofu/opentofu/releases/download/v1.13.11/tofu_1.13.11_linux_amd64.tar.gz /tofu.tar.gz
+ADD --checksum=sha256:6edc1135bf241ebed97821e0e818fdc0ce4e374e1650af6591002811b3a8b09c https://github.com/opentofu/opentofu/releases/download/v1.13.14/tofu_1.13.14_linux_amd64.tar.gz /tofu.tar.gz
 ADD --checksum=sha256:333353b0cf5de257062f8794028f6dafe3c321782776b3ae8462954afa740bf7 https://github.com/gruntwork-io/terragrunt/releases/download/v1.2.4/terragrunt_linux_amd64 /terragrunt
 ADD --checksum=sha256:e5bec3346a873ae91d871550f3e698c1aad962aff462a080e40f25fde17fef6b https://github.com/getsops/sops/releases/download/v3.13.3/sops-v3.13.3.linux.amd64 /sops
 ADD --checksum=sha256:086174ce86e866266a70d1144764a8eac7dc04b9825141df09df0900773b040a https://github.com/helm-unittest/helm-unittest/releases/download/v1.3.0/helm-unittest-linux-amd64-1.3.0.tgz /helm-unittest.tgz
 
 FROM scratch AS tools-arm64
-ADD --checksum=sha256:f161e2190a1b1c743748bc73acb2a0d9f139e01334d10fbf5213ced0cf7484aa https://github.com/opentofu/opentofu/releases/download/v1.13.11/tofu_1.13.11_linux_arm64.tar.gz /tofu.tar.gz
+ADD --checksum=sha256:e266cf6a58b8e03c4ea49c1a8e56b764864f95ce2235cfbd56bf67478bf112fa https://github.com/opentofu/opentofu/releases/download/v1.13.14/tofu_1.13.14_linux_arm64.tar.gz /tofu.tar.gz
 ADD --checksum=sha256:4dcd248653a7570030e2c8ef9df81473ed0fb22854cc792a39710a43567d5539 https://github.com/gruntwork-io/terragrunt/releases/download/v1.2.4/terragrunt_linux_arm64 /terragrunt
 ADD --checksum=sha256:53b0abacd38ef1b12a66d6c100956691b9cefce018d91f81e73ddf7438b94d77 https://github.com/getsops/sops/releases/download/v3.13.3/sops-v3.13.3.linux.arm64 /sops
 ADD --checksum=sha256:166bb056a03bd3d06bd7621157c01a3d386b17461a0a0f776311fe2670346e52 https://github.com/helm-unittest/helm-unittest/releases/download/v1.3.0/helm-unittest-linux-arm64-1.3.0.tgz /helm-unittest.tgz
@@ -88,7 +88,7 @@ ARG TARGETARCH
 # float, so that a rebuild takes their security fixes.
 
 # renovate: datasource=github-releases depName=opentofu/opentofu
-ARG TOFU_VERSION=1.13.11
+ARG TOFU_VERSION=1.13.14
 
 # Held at 1.1.3 — see renovate.json. 1.1.4 fails to load AWS config whenever a
 # CA bundle is configured (AWS_CA_BUNDLE, or ca_bundle in the shared config),
@@ -170,7 +170,7 @@ ARG PACKAGING_VERSION=26.4
 # AWS publishes no checksum file that Renovate can follow, so the versioned URL
 # is the pin for these two.
 # renovate: datasource=github-tags depName=aws/aws-cli
-ARG AWS_CLI_VERSION=2.44.7
+ARG AWS_CLI_VERSION=2.44.9
 
 # renovate: datasource=github-tags depName=aws/session-manager-plugin versioning=loose
 ARG SESSION_MANAGER_PLUGIN_VERSION=1.2.936.0
@@ -194,7 +194,7 @@ ARG ANSIBLE_LINT_VERSION=26.11.1
 
 # botocore is not pinned: boto3 constrains it to a matching release.
 # renovate: datasource=pypi depName=boto3
-ARG BOTO3_VERSION=1.45.5
+ARG BOTO3_VERSION=1.45.11
 
 # renovate: datasource=galaxy-collection depName=amazon.aws
 ARG AMAZON_AWS_VERSION=11.5.2
@@ -344,7 +344,7 @@ RUN curl -fsSL "https://github.com/mvdan/sh/releases/download/v${SHFMT_VERSION}/
 # The archives come from the fast-tools stages at the top of this file.
 
 # renovate: datasource=github-releases depName=astral-sh/ruff
-ARG RUFF_VERSION=0.17.7
+ARG RUFF_VERSION=0.17.8
 
 # renovate: datasource=github-releases depName=astral-sh/ty
 ARG TY_VERSION=1.5.0
