@@ -200,7 +200,7 @@ ARG BOTO3_VERSION=1.45.5
 ARG AMAZON_AWS_VERSION=11.5.2
 
 # renovate: datasource=galaxy-collection depName=ansible.windows
-ARG ANSIBLE_WINDOWS_VERSION=3.9.2
+ARG ANSIBLE_WINDOWS_VERSION=3.10.0
 
 # renovate: datasource=galaxy-collection depName=ansible.posix
 ARG ANSIBLE_POSIX_VERSION=2.2.2
