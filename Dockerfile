@@ -132,7 +132,7 @@ ARG SHFMT_VERSION=3.15.0
 ARG SHELLCHECK_VERSION=0.12.0
 
 # renovate: datasource=github-releases depName=hadolint/hadolint
-ARG HADOLINT_VERSION=2.18.0
+ARG HADOLINT_VERSION=2.19.0
 
 # renovate: datasource=github-releases depName=yannh/kubeconform
 ARG KUBECONFORM_VERSION=0.8.0
