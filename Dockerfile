@@ -170,7 +170,7 @@ ARG PACKAGING_VERSION=26.4
 # AWS publishes no checksum file that Renovate can follow, so the versioned URL
 # is the pin for these two.
 # renovate: datasource=github-tags depName=aws/aws-cli
-ARG AWS_CLI_VERSION=2.44.9
+ARG AWS_CLI_VERSION=2.44.10
 
 # renovate: datasource=github-tags depName=aws/session-manager-plugin versioning=loose
 ARG SESSION_MANAGER_PLUGIN_VERSION=1.2.936.0
