@@ -373,7 +373,7 @@ RUN --mount=type=bind,from=fast-tools,target=/mnt/fast-tools \
 # ── fzf ───────────────────────────────────────────────────────────────────────
 
 # renovate: datasource=github-releases depName=junegunn/fzf
-ARG FZF_VERSION=0.76.0
+ARG FZF_VERSION=0.77.0
 
 RUN curl -fsSL "https://github.com/junegunn/fzf/releases/download/v${FZF_VERSION}/fzf-${FZF_VERSION}-linux_${TARGETARCH}.tar.gz" \
     | tar -xz -C /usr/local/bin fzf \
